@@ -3,12 +3,12 @@ import sys
 import time
 import json
 import ctypes
-from ctypes import wintypes
 import subprocess
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
+from tkinterdnd2 import DND_FILES, TkinterDnD
 from PIL import Image
 import io
 import pygetwindow as gw
@@ -24,7 +24,7 @@ MEDIA_EXTENSIONS = (
 
 TRANSLATIONS = {
     "HR": {
-        "open_file": "Datoteka", "open_folder": "Folder", "ready": "Spremno (Drag & Drop)",
+        "open_file": "Datoteka", "open_folder": "Folder", "ready": "Spremno",
         "no_art": "Nema slike", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Naslov", "artist": "Izvodac", "album": "Album",
         "duration": "Trajanje", "container": "Kontejner", "video": "Video",
@@ -35,7 +35,7 @@ TRANSLATIONS = {
         "stopped": "Stop", "unknown_artist": "Nepoznat izvodac", "unknown_album": "Nepoznat album"
     },
     "EN": {
-        "open_file": "File", "open_folder": "Folder", "ready": "Ready (Drag & Drop)",
+        "open_file": "File", "open_folder": "Folder", "ready": "Ready",
         "no_art": "No Art", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Title", "artist": "Artist", "album": "Album",
         "duration": "Duration", "container": "Container", "video": "Video",
@@ -46,7 +46,7 @@ TRANSLATIONS = {
         "stopped": "Stopped", "unknown_artist": "Unknown Artist", "unknown_album": "Unknown Album"
     },
     "SL": {
-        "open_file": "Datoteka", "open_folder": "Mapa", "ready": "Pripravljeno (Drag & Drop)",
+        "open_file": "Datoteka", "open_folder": "Mapa", "ready": "Pripravljeno",
         "no_art": "Ni slike", "audio_file": "AVDIO", "video_file": "VIDEO",
         "title": "Naslov", "artist": "Izvajalec", "album": "Album",
         "duration": "Trajanje", "container": "Vsebnik", "video": "Video",
@@ -57,7 +57,7 @@ TRANSLATIONS = {
         "stopped": "Ustavljeno", "unknown_artist": "Neznan izvajalec", "unknown_album": "Neznan album"
     },
     "IT": {
-        "open_file": "File", "open_folder": "Cartella", "ready": "Pronto (Drag & Drop)",
+        "open_file": "File", "open_folder": "Cartella", "ready": "Pronto",
         "no_art": "No Cover", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Titolo", "artist": "Artista", "album": "Album",
         "duration": "Durata", "container": "Contenitore", "video": "Video",
@@ -68,7 +68,7 @@ TRANSLATIONS = {
         "stopped": "Fermato", "unknown_artist": "Artista sconosciuto", "unknown_album": "Album sconosciuto"
     },
     "DE": {
-        "open_file": "Datei", "open_folder": "Ordner", "ready": "Bereit (Drag & Drop)",
+        "open_file": "Datei", "open_folder": "Ordner", "ready": "Bereit",
         "no_art": "Kein Bild", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Titel", "artist": "Kunstler", "album": "Album",
         "duration": "Dauer", "container": "Container", "video": "Video",
@@ -79,7 +79,7 @@ TRANSLATIONS = {
         "stopped": "Gestoppt", "unknown_artist": "Unbekannter Kunstler", "unknown_album": "Unbekanntes Album"
     },
     "PL": {
-        "open_file": "Plik", "open_folder": "Folder", "ready": "Gotowy (Drag & Drop)",
+        "open_file": "Plik", "open_folder": "Folder", "ready": "Gotowy",
         "no_art": "Brak", "audio_file": "AUDIO", "video_file": "WIDEO",
         "title": "Tytul", "artist": "Wykonawca", "album": "Album",
         "duration": "Czas", "container": "Kontener", "video": "Wideo",
@@ -106,7 +106,12 @@ def press_vk(vk_code):
         time.sleep(0.03)
         ctypes.windll.user32.keybd_event(vk_code, 0, 2, 0)
 
-class AtomPlayerApp(ctk.CTk):
+class CTkDnD(ctk.CTk, TkinterDnD.DnDWrapper):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.TkdndVersion = TkinterDnD._require(self)
+
+class AtomPlayerApp(CTkDnD):
     def __init__(self):
         super().__init__()
 
@@ -116,16 +121,13 @@ class AtomPlayerApp(ctk.CTk):
         self.minsize(640, 390)
 
         app_dir = get_app_dir()
-        self.ffplay_path = os.path.join(app_dir, "ffplay.exe")
-        self.ffprobe_path = os.path.join(app_dir, "ffprobe.exe")
-        self.ffmpeg_path = os.path.join(app_dir, "ffmpeg.exe")
+        local_ffplay = os.path.join(app_dir, "ffplay.exe")
+        local_ffprobe = os.path.join(app_dir, "ffprobe.exe")
+        local_ffmpeg = os.path.join(app_dir, "ffmpeg.exe")
 
-        if not os.path.exists(self.ffplay_path):
-            self.ffplay_path = "ffplay"
-        if not os.path.exists(self.ffprobe_path):
-            self.ffprobe_path = "ffprobe"
-        if not os.path.exists(self.ffmpeg_path):
-            self.ffmpeg_path = "ffmpeg"
+        self.ffplay_path = local_ffplay if os.path.exists(local_ffplay) else "ffplay"
+        self.ffprobe_path = local_ffprobe if os.path.exists(local_ffprobe) else "ffprobe"
+        self.ffmpeg_path = local_ffmpeg if os.path.exists(local_ffmpeg) else "ffmpeg"
 
         self.playlist = []
         self.current_index = -1
@@ -137,60 +139,34 @@ class AtomPlayerApp(ctk.CTk):
         self.current_state = "ready"
 
         self.setup_ui()
-        self.setup_drag_and_drop()
+        self.drop_target_register(DND_FILES)
+        self.dnd_bind('<<Drop>>', self.on_drop)
+
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
         self.after(500, self.check_playback_status)
 
     def t(self, key):
         return TRANSLATIONS[self.lang].get(key, key)
-    def setup_drag_and_drop(self):
-        if os.name != 'nt':
-            return
+    def on_drop(self, event):
         try:
-            self.update_idletasks()
-            hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
-            ctypes.windll.shell32.DragAcceptFiles(hwnd, True)
-
-            GWL_WNDPROC = -4
-            WM_DROPFILES = 0x0233
-            WNDPROCTYPE = ctypes.WINFUNCTYPE(ctypes.c_long, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-
-            self._old_wndproc = ctypes.windll.user32.GetWindowLongPtrW(hwnd, GWL_WNDPROC)
-
-            def py_wndproc(h, msg, wp, lp):
-                if msg == WM_DROPFILES:
-                    count = ctypes.windll.shell32.DragQueryFileW(wp, 0xFFFFFFFF, None, 0)
-                    dropped = []
-                    for i in range(count):
-                        length = ctypes.windll.shell32.DragQueryFileW(wp, i, None, 0) + 1
-                        buf = ctypes.create_unicode_buffer(length)
-                        ctypes.windll.shell32.DragQueryFileW(wp, i, buf, length)
-                        dropped.append(buf.value)
-                    ctypes.windll.shell32.DragFinish(wp)
-                    self.after(10, lambda: self.handle_dropped_paths(dropped))
-                    return 0
-                return ctypes.windll.user32.CallWindowProcW(self._old_wndproc, h, msg, wp, lp)
-
-            self._new_wndproc = WNDPROCTYPE(py_wndproc)
-            ctypes.windll.user32.SetWindowLongPtrW(hwnd, GWL_WNDPROC, self._new_wndproc)
+            raw_paths = self.tk.splitlist(event.data)
+            files = []
+            for p in raw_paths:
+                if os.path.isdir(p):
+                    for r, _, fs in os.walk(p):
+                        for f in sorted(fs):
+                            if f.lower().endswith(MEDIA_EXTENSIONS):
+                                files.append(os.path.join(r, f))
+                elif os.path.isfile(p) and p.lower().endswith(MEDIA_EXTENSIONS):
+                    files.append(p)
+            if files:
+                self.playlist = files
+                self.update_playlist_ui()
+                self.current_index = 0
+                self.play_current()
         except Exception:
             pass
 
-    def handle_dropped_paths(self, paths):
-        files = []
-        for p in paths:
-            if os.path.isdir(p):
-                for r, _, fs in os.walk(p):
-                    for f in sorted(fs):
-                        if f.lower().endswith(MEDIA_EXTENSIONS):
-                            files.append(os.path.join(r, f))
-            elif os.path.isfile(p) and p.lower().endswith(MEDIA_EXTENSIONS):
-                files.append(p)
-        if files:
-            self.playlist = files
-            self.update_playlist_ui()
-            self.current_index = 0
-            self.play_current()
     def setup_ui(self):
         self.banner_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.banner_frame.pack(fill="x", padx=8, pady=(6, 2))
@@ -233,7 +209,6 @@ class AtomPlayerApp(ctk.CTk):
 
         self.lbl_status = ctk.CTkLabel(self.top_controls, text=self.t("ready"), text_color="#a0a0a0", font=ctk.CTkFont(size=11))
         self.lbl_status.pack(side="right", padx=6)
-
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
         self.main_area.pack(fill="both", expand=True, padx=8, pady=2)
 
@@ -247,6 +222,7 @@ class AtomPlayerApp(ctk.CTk):
         )
         self.playlist_box.pack(fill="both", expand=True, padx=4, pady=4)
         self.playlist_box.bind("<Double-Button-1>", self.on_playlist_double_click)
+
         self.right_panel = ctk.CTkFrame(self.main_area)
         self.right_panel.pack(side="right", fill="both", expand=True)
 
@@ -277,7 +253,6 @@ class AtomPlayerApp(ctk.CTk):
 
         self.lbl_album_dur = ctk.CTkLabel(self.tags_frame, text=f"{self.t('album')}: - | {self.t('duration')}: -", font=ctk.CTkFont(size=11), wraplength=330, justify="left")
         self.lbl_album_dur.pack(anchor="w", pady=0)
-
         self.tech_frame = ctk.CTkFrame(self.right_panel)
         self.tech_frame.pack(fill="both", expand=True, padx=8, pady=(2, 6))
 
