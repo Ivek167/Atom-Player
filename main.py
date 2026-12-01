@@ -440,7 +440,7 @@ class AtomPlayerApp(CTkDnD):
                 self.playlist_box.see(self.current_index)
         
                 art_data = self.has_embedded_art(fp)
-                    threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
+                threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
     
             is_audio = fp.lower().endswith(('.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape'))
             lavfi_safe = fp.lower().endswith(('.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg'))
