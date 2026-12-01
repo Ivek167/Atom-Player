@@ -2,5 +2,6 @@ customtkinter
 pillow
 mutagen
 pygetwindow
-pyautogui
+tkinterdnd2
 pyinstaller
+
