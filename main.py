@@ -3,6 +3,7 @@ import sys
 import time
 import json
 import ctypes
+from ctypes import wintypes
 import subprocess
 import threading
 import tkinter as tk
@@ -11,7 +12,6 @@ import customtkinter as ctk
 from PIL import Image
 import io
 import pygetwindow as gw
-import pyautogui
 import mutagen
 
 ctk.set_appearance_mode("Dark")
@@ -24,7 +24,7 @@ MEDIA_EXTENSIONS = (
 
 TRANSLATIONS = {
     "HR": {
-        "open_file": "Datoteka", "open_folder": "Folder", "ready": "Spremno",
+        "open_file": "Datoteka", "open_folder": "Folder", "ready": "Spremno (Drag & Drop)",
         "no_art": "Nema slike", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Naslov", "artist": "Izvodac", "album": "Album",
         "duration": "Trajanje", "container": "Kontejner", "video": "Video",
@@ -35,7 +35,7 @@ TRANSLATIONS = {
         "stopped": "Stop", "unknown_artist": "Nepoznat izvodac", "unknown_album": "Nepoznat album"
     },
     "EN": {
-        "open_file": "File", "open_folder": "Folder", "ready": "Ready",
+        "open_file": "File", "open_folder": "Folder", "ready": "Ready (Drag & Drop)",
         "no_art": "No Art", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Title", "artist": "Artist", "album": "Album",
         "duration": "Duration", "container": "Container", "video": "Video",
@@ -46,7 +46,7 @@ TRANSLATIONS = {
         "stopped": "Stopped", "unknown_artist": "Unknown Artist", "unknown_album": "Unknown Album"
     },
     "SL": {
-        "open_file": "Datoteka", "open_folder": "Mapa", "ready": "Pripravljeno",
+        "open_file": "Datoteka", "open_folder": "Mapa", "ready": "Pripravljeno (Drag & Drop)",
         "no_art": "Ni slike", "audio_file": "AVDIO", "video_file": "VIDEO",
         "title": "Naslov", "artist": "Izvajalec", "album": "Album",
         "duration": "Trajanje", "container": "Vsebnik", "video": "Video",
@@ -57,7 +57,7 @@ TRANSLATIONS = {
         "stopped": "Ustavljeno", "unknown_artist": "Neznan izvajalec", "unknown_album": "Neznan album"
     },
     "IT": {
-        "open_file": "File", "open_folder": "Cartella", "ready": "Pronto",
+        "open_file": "File", "open_folder": "Cartella", "ready": "Pronto (Drag & Drop)",
         "no_art": "No Cover", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Titolo", "artist": "Artista", "album": "Album",
         "duration": "Durata", "container": "Contenitore", "video": "Video",
@@ -68,7 +68,7 @@ TRANSLATIONS = {
         "stopped": "Fermato", "unknown_artist": "Artista sconosciuto", "unknown_album": "Album sconosciuto"
     },
     "DE": {
-        "open_file": "Datei", "open_folder": "Ordner", "ready": "Bereit",
+        "open_file": "Datei", "open_folder": "Ordner", "ready": "Bereit (Drag & Drop)",
         "no_art": "Kein Bild", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Titel", "artist": "Kunstler", "album": "Album",
         "duration": "Dauer", "container": "Container", "video": "Video",
@@ -79,7 +79,7 @@ TRANSLATIONS = {
         "stopped": "Gestoppt", "unknown_artist": "Unbekannter Kunstler", "unknown_album": "Unbekanntes Album"
     },
     "PL": {
-        "open_file": "Plik", "open_folder": "Folder", "ready": "Gotowy",
+        "open_file": "Plik", "open_folder": "Folder", "ready": "Gotowy (Drag & Drop)",
         "no_art": "Brak", "audio_file": "AUDIO", "video_file": "WIDEO",
         "title": "Tytul", "artist": "Wykonawca", "album": "Album",
         "duration": "Czas", "container": "Kontener", "video": "Wideo",
@@ -100,14 +100,20 @@ def get_app_dir():
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
 
+def press_vk(vk_code):
+    if os.name == 'nt':
+        ctypes.windll.user32.keybd_event(vk_code, 0, 0, 0)
+        time.sleep(0.03)
+        ctypes.windll.user32.keybd_event(vk_code, 0, 2, 0)
+
 class AtomPlayerApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
         self.lang = "HR"
         self.title("Atom Player")
-        self.geometry("630x385")
-        self.minsize(600, 360)
+        self.geometry("670x410")
+        self.minsize(640, 390)
 
         app_dir = get_app_dir()
         self.ffplay_path = os.path.join(app_dir, "ffplay.exe")
@@ -131,11 +137,60 @@ class AtomPlayerApp(ctk.CTk):
         self.current_state = "ready"
 
         self.setup_ui()
+        self.setup_drag_and_drop()
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
         self.after(500, self.check_playback_status)
 
     def t(self, key):
         return TRANSLATIONS[self.lang].get(key, key)
+    def setup_drag_and_drop(self):
+        if os.name != 'nt':
+            return
+        try:
+            self.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
+            ctypes.windll.shell32.DragAcceptFiles(hwnd, True)
+
+            GWL_WNDPROC = -4
+            WM_DROPFILES = 0x0233
+            WNDPROCTYPE = ctypes.WINFUNCTYPE(ctypes.c_long, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+            self._old_wndproc = ctypes.windll.user32.GetWindowLongPtrW(hwnd, GWL_WNDPROC)
+
+            def py_wndproc(h, msg, wp, lp):
+                if msg == WM_DROPFILES:
+                    count = ctypes.windll.shell32.DragQueryFileW(wp, 0xFFFFFFFF, None, 0)
+                    dropped = []
+                    for i in range(count):
+                        length = ctypes.windll.shell32.DragQueryFileW(wp, i, None, 0) + 1
+                        buf = ctypes.create_unicode_buffer(length)
+                        ctypes.windll.shell32.DragQueryFileW(wp, i, buf, length)
+                        dropped.append(buf.value)
+                    ctypes.windll.shell32.DragFinish(wp)
+                    self.after(10, lambda: self.handle_dropped_paths(dropped))
+                    return 0
+                return ctypes.windll.user32.CallWindowProcW(self._old_wndproc, h, msg, wp, lp)
+
+            self._new_wndproc = WNDPROCTYPE(py_wndproc)
+            ctypes.windll.user32.SetWindowLongPtrW(hwnd, GWL_WNDPROC, self._new_wndproc)
+        except Exception:
+            pass
+
+    def handle_dropped_paths(self, paths):
+        files = []
+        for p in paths:
+            if os.path.isdir(p):
+                for r, _, fs in os.walk(p):
+                    for f in sorted(fs):
+                        if f.lower().endswith(MEDIA_EXTENSIONS):
+                            files.append(os.path.join(r, f))
+            elif os.path.isfile(p) and p.lower().endswith(MEDIA_EXTENSIONS):
+                files.append(p)
+        if files:
+            self.playlist = files
+            self.update_playlist_ui()
+            self.current_index = 0
+            self.play_current()
     def setup_ui(self):
         self.banner_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.banner_frame.pack(fill="x", padx=8, pady=(6, 2))
@@ -145,7 +200,7 @@ class AtomPlayerApp(ctk.CTk):
             try:
                 pil_img = Image.open(banner_file)
                 w, h = pil_img.size
-                new_w = 590
+                new_w = 630
                 new_h = int(h * (new_w / w))
                 if new_h > 85:
                     new_h = 85
@@ -160,28 +215,29 @@ class AtomPlayerApp(ctk.CTk):
             self.banner_label = ctk.CTkLabel(self.banner_frame, text="ATOM PLAYER", font=ctk.CTkFont(size=18, weight="bold"))
             self.banner_label.pack()
 
-        self.top_controls = ctk.CTkFrame(self, height=32)
+        self.top_controls = ctk.CTkFrame(self, height=34)
         self.top_controls.pack(fill="x", padx=8, pady=2)
 
-        self.btn_open_file = ctk.CTkButton(self.top_controls, text=f"📄 {self.t('open_file')}", width=85, height=24, font=ctk.CTkFont(size=11), command=self.load_file)
+        self.btn_open_file = ctk.CTkButton(self.top_controls, text=f"📄 {self.t('open_file')}", width=90, height=26, font=ctk.CTkFont(size=11), command=self.load_file)
         self.btn_open_file.pack(side="left", padx=(6, 3), pady=4)
 
-        self.btn_open_folder = ctk.CTkButton(self.top_controls, text=f"📁 {self.t('open_folder')}", width=85, height=24, font=ctk.CTkFont(size=11), command=self.load_folder)
+        self.btn_open_folder = ctk.CTkButton(self.top_controls, text=f"📁 {self.t('open_folder')}", width=90, height=26, font=ctk.CTkFont(size=11), command=self.load_folder)
         self.btn_open_folder.pack(side="left", padx=3, pady=4)
 
         self.lang_menu = ctk.CTkOptionMenu(
             self.top_controls, values=["HR", "EN", "SL", "IT", "DE", "PL"],
-            width=60, height=24, font=ctk.CTkFont(size=11), command=self.change_language
+            width=62, height=26, font=ctk.CTkFont(size=11), command=self.change_language
         )
         self.lang_menu.set("HR")
         self.lang_menu.pack(side="right", padx=(3, 6), pady=4)
 
         self.lbl_status = ctk.CTkLabel(self.top_controls, text=self.t("ready"), text_color="#a0a0a0", font=ctk.CTkFont(size=11))
         self.lbl_status.pack(side="right", padx=6)
+
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
         self.main_area.pack(fill="both", expand=True, padx=8, pady=2)
 
-        self.left_panel = ctk.CTkFrame(self.main_area, width=180)
+        self.left_panel = ctk.CTkFrame(self.main_area, width=185)
         self.left_panel.pack(side="left", fill="both", expand=False, padx=(0, 6))
         self.left_panel.pack_propagate(False)
 
@@ -191,14 +247,13 @@ class AtomPlayerApp(ctk.CTk):
         )
         self.playlist_box.pack(fill="both", expand=True, padx=4, pady=4)
         self.playlist_box.bind("<Double-Button-1>", self.on_playlist_double_click)
-
         self.right_panel = ctk.CTkFrame(self.main_area)
         self.right_panel.pack(side="right", fill="both", expand=True)
 
         self.info_top = ctk.CTkFrame(self.right_panel, fg_color="transparent")
         self.info_top.pack(fill="x", padx=8, pady=(6, 2))
 
-        self.art_frame = ctk.CTkFrame(self.info_top, width=90, height=90)
+        self.art_frame = ctk.CTkFrame(self.info_top, width=92, height=92)
         self.art_frame.pack(side="left", padx=(0, 8))
         self.art_frame.pack_propagate(False)
 
@@ -214,14 +269,15 @@ class AtomPlayerApp(ctk.CTk):
         )
         self.lbl_media_type.pack(anchor="w", pady=(0, 2))
 
-        self.lbl_title = ctk.CTkLabel(self.tags_frame, text=f"{self.t('title')}: -", font=ctk.CTkFont(size=12, weight="bold"), wraplength=305, justify="left")
+        self.lbl_title = ctk.CTkLabel(self.tags_frame, text=f"{self.t('title')}: -", font=ctk.CTkFont(size=12, weight="bold"), wraplength=330, justify="left")
         self.lbl_title.pack(anchor="w", pady=0)
 
-        self.lbl_artist = ctk.CTkLabel(self.tags_frame, text=f"{self.t('artist')}: -", font=ctk.CTkFont(size=11), wraplength=305, justify="left")
+        self.lbl_artist = ctk.CTkLabel(self.tags_frame, text=f"{self.t('artist')}: -", font=ctk.CTkFont(size=11), wraplength=330, justify="left")
         self.lbl_artist.pack(anchor="w", pady=0)
 
-        self.lbl_album_dur = ctk.CTkLabel(self.tags_frame, text=f"{self.t('album')}: - | {self.t('duration')}: -", font=ctk.CTkFont(size=11), wraplength=305, justify="left")
+        self.lbl_album_dur = ctk.CTkLabel(self.tags_frame, text=f"{self.t('album')}: - | {self.t('duration')}: -", font=ctk.CTkFont(size=11), wraplength=330, justify="left")
         self.lbl_album_dur.pack(anchor="w", pady=0)
+
         self.tech_frame = ctk.CTkFrame(self.right_panel)
         self.tech_frame.pack(fill="both", expand=True, padx=8, pady=(2, 6))
 
@@ -234,34 +290,34 @@ class AtomPlayerApp(ctk.CTk):
         self.lbl_audio_info = ctk.CTkLabel(self.tech_frame, text=f"{self.t('audio_codec')}: -", font=ctk.CTkFont(size=11))
         self.lbl_audio_info.pack(anchor="w", padx=8, pady=(0, 4))
 
-        self.controls_frame = ctk.CTkFrame(self, height=38)
-        self.controls_frame.pack(fill="x", padx=8, pady=(2, 6))
+        self.controls_frame = ctk.CTkFrame(self, height=46)
+        self.controls_frame.pack(fill="x", padx=8, pady=(2, 8))
 
         btn_box = ctk.CTkFrame(self.controls_frame, fg_color="transparent")
-        btn_box.pack(pady=5)
+        btn_box.pack(pady=6)
 
-        self.btn_prev = ctk.CTkButton(btn_box, text=f"⏮ {self.t('prev')}", width=62, height=26, font=ctk.CTkFont(size=11), command=self.play_prev)
+        self.btn_prev = ctk.CTkButton(btn_box, text=f"⏮ {self.t('prev')}", width=72, height=32, font=ctk.CTkFont(size=12, weight="bold"), command=self.play_prev)
         self.btn_prev.pack(side="left", padx=2)
 
-        self.btn_rew = ctk.CTkButton(btn_box, text=f"⏪ {self.t('rew')}", width=58, height=26, font=ctk.CTkFont(size=11), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_command('left'))
+        self.btn_rew = ctk.CTkButton(btn_box, text=f"⏪ {self.t('rew')}", width=66, height=32, font=ctk.CTkFont(size=12), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_vk(0x25))
         self.btn_rew.pack(side="left", padx=2)
 
-        self.btn_play = ctk.CTkButton(btn_box, text=f"▶ {self.t('play')}", width=64, height=26, font=ctk.CTkFont(size=11), fg_color="#28a745", hover_color="#218838", command=self.play_current)
+        self.btn_play = ctk.CTkButton(btn_box, text=f"▶ {self.t('play')}", width=74, height=32, font=ctk.CTkFont(size=12, weight="bold"), fg_color="#28a745", hover_color="#218838", command=self.play_current)
         self.btn_play.pack(side="left", padx=2)
 
-        self.btn_pause = ctk.CTkButton(btn_box, text=f"⏸ {self.t('pause')}", width=66, height=26, font=ctk.CTkFont(size=11), command=self.toggle_pause)
+        self.btn_pause = ctk.CTkButton(btn_box, text=f"⏸ {self.t('pause')}", width=76, height=32, font=ctk.CTkFont(size=12, weight="bold"), command=self.toggle_pause)
         self.btn_pause.pack(side="left", padx=2)
 
-        self.btn_stop = ctk.CTkButton(btn_box, text=f"⏹ {self.t('stop')}", width=62, height=26, font=ctk.CTkFont(size=11), fg_color="#dc3545", hover_color="#c82333", command=self.stop_playback)
+        self.btn_stop = ctk.CTkButton(btn_box, text=f"⏹ {self.t('stop')}", width=72, height=32, font=ctk.CTkFont(size=12, weight="bold"), fg_color="#dc3545", hover_color="#c82333", command=self.stop_playback)
         self.btn_stop.pack(side="left", padx=2)
 
-        self.btn_fwd = ctk.CTkButton(btn_box, text=f"⏩ {self.t('fwd')}", width=58, height=26, font=ctk.CTkFont(size=11), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_command('right'))
+        self.btn_fwd = ctk.CTkButton(btn_box, text=f"⏩ {self.t('fwd')}", width=66, height=32, font=ctk.CTkFont(size=12), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_vk(0x27))
         self.btn_fwd.pack(side="left", padx=2)
 
-        self.btn_next = ctk.CTkButton(btn_box, text=f"⏭ {self.t('next')}", width=62, height=26, font=ctk.CTkFont(size=11), command=self.play_next)
+        self.btn_next = ctk.CTkButton(btn_box, text=f"⏭ {self.t('next')}", width=72, height=32, font=ctk.CTkFont(size=12, weight="bold"), command=self.play_next)
         self.btn_next.pack(side="left", padx=2)
 
-        self.btn_mute = ctk.CTkButton(btn_box, text=f"🔇 {self.t('mute')}", width=62, height=26, font=ctk.CTkFont(size=11), fg_color="#555555", hover_color="#666666", command=lambda: self.send_ffplay_command('m'))
+        self.btn_mute = ctk.CTkButton(btn_box, text=f"🔇 {self.t('mute')}", width=72, height=32, font=ctk.CTkFont(size=12), fg_color="#555555", hover_color="#666666", command=lambda: self.send_ffplay_vk(0x4D))
         self.btn_mute.pack(side="left", padx=(6, 2))
     def change_language(self, new_lang):
         self.lang = new_lang
@@ -366,13 +422,11 @@ class AtomPlayerApp(ctk.CTk):
         icon_file = get_resource_path("icon.png")
         is_audio_only = fp.lower().endswith(('.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff'))
 
-        # Ako je audio bez slike i postoji icon.png, prikazi icon.png u ffplay prozoru
         if is_audio_only and not art_data and os.path.exists(icon_file):
-            safe_icon = icon_file.replace("\\", "/").replace(":", "\\:")
-            vf = f"movie='{safe_icon}',scale=480:480[bg];[bg][0:a]showwaves=s=480x80:mode=line:colors=0x1f538d[fg];[bg][fg]overlay=0:400"
-            cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", "-f", "lavfi", "-i", f"amovie='{fp.replace(chr(92), '/').replace(':', chr(92)+':')}'[a];movie='{safe_icon}',scale=480:480[v]", "-map", "[v]", "-map", "[a]"]
-            # Jednostavniji prikaz same slike icon.png u prozoru od 480x480
-            cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", "-x", "480", "-y", "480", "-i", fp, "-vf", f"movie='{safe_icon}',scale=480:480"]
+            esc_fp = fp.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+            esc_ic = icon_file.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+            lavfi_graph = f"amovie='{esc_fp}'[a];movie='{esc_ic}',scale=460:460[v]"
+            cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", "-f", "lavfi", "-i", lavfi_graph, "-map", "[v]", "-map", "[a]"]
         else:
             cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", fp]
 
@@ -390,7 +444,6 @@ class AtomPlayerApp(ctk.CTk):
             ret = self.ffplay_process.poll()
             if ret is not None:
                 self.ffplay_process = None
-                # Pokreni sljedecu samo ako je pjesma prirodno zavrsila (returncode == 0), a ne ako je korisnik zatvorio prozor na X
                 if not self.user_stopped and ret == 0:
                     if self.current_index < len(self.playlist) - 1:
                         self.current_index += 1
@@ -403,32 +456,26 @@ class AtomPlayerApp(ctk.CTk):
                     self.lbl_status.configure(text=self.t("stopped"))
         self.after(500, self.check_playback_status)
 
-    def send_ffplay_command(self, cmd_type):
+    def send_ffplay_vk(self, vk_code):
         if self.ffplay_process and self.ffplay_process.poll() is None:
             try:
                 wins = gw.getWindowsWithTitle(f"AtomFFplay_{os.getpid()}")
                 if wins:
                     ff_win = next(iter(wins))
-                    hwnd = ff_win._hWnd
-                    if cmd_type in ('p', 'm') and os.name == 'nt':
-                        # Izravna WinAPI WM_CHAR poruka (ne ovisi o jeziku tipkovnice ni fokusu)
-                        ctypes.windll.user32.PostMessageW(hwnd, 0x0102, ord(cmd_type), 0)
-                        return True
-                    else:
-                        if ff_win.isMinimized:
-                            ff_win.restore()
-                        ff_win.activate()
-                        time.sleep(0.08)
-                        pyautogui.press(cmd_type)
-                        time.sleep(0.05)
-                        self.focus_force()
-                        return True
+                    if ff_win.isMinimized:
+                        ff_win.restore()
+                    ff_win.activate()
+                    time.sleep(0.08)
+                    press_vk(vk_code)
+                    time.sleep(0.05)
+                    self.focus_force()
+                    return True
             except Exception:
                 pass
         return False
 
     def toggle_pause(self):
-        if self.send_ffplay_command('p'):
+        if self.send_ffplay_vk(0x50):
             self.is_paused = not self.is_paused
             self.current_state = "paused" if self.is_paused else "playing"
             self.lbl_status.configure(text=self.t(self.current_state))
@@ -458,7 +505,7 @@ class AtomPlayerApp(ctk.CTk):
         if art_data:
             try:
                 pil_img = Image.open(io.BytesIO(art_data))
-                ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(84, 84))
+                ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(86, 86))
                 self.after(0, lambda: self.art_label.configure(image=ctk_img, text=""))
                 return
             except Exception:
@@ -477,8 +524,9 @@ class AtomPlayerApp(ctk.CTk):
 
         raw_container = fmt.get("format_name", "N/A").upper()
         if "," in raw_container:
-            ext = os.path.splitext(fp).lstrip(".").upper()
-            container = ext if ext else raw_container.split(",").strip()
+            _, ext = os.path.splitext(fp)
+            clean_ext = ext.lstrip(".").upper()
+            container = clean_ext if clean_ext else next(iter(raw_container.split(","))).strip()
         else:
             container = raw_container
 
