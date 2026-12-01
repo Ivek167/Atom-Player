@@ -11,6 +11,7 @@ from PIL import Image
 import io
 import pygetwindow as gw
 import pyautogui
+import mutagen
 
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
@@ -104,8 +105,8 @@ class AtomPlayerApp(ctk.CTk):
 
         self.lang = "HR"
         self.title("Atom Player")
-        self.geometry("620x355")
-        self.minsize(580, 340)
+        self.geometry("630x385")
+        self.minsize(600, 360)
 
         app_dir = get_app_dir()
         self.ffplay_path = os.path.join(app_dir, "ffplay.exe")
@@ -136,23 +137,26 @@ class AtomPlayerApp(ctk.CTk):
         return TRANSLATIONS[self.lang].get(key, key)
     def setup_ui(self):
         self.banner_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.banner_frame.pack(fill="x", padx=8, pady=(5, 2))
+        self.banner_frame.pack(fill="x", padx=8, pady=(6, 2))
 
         banner_file = get_resource_path("banner.png")
         if os.path.exists(banner_file):
             try:
                 pil_img = Image.open(banner_file)
                 w, h = pil_img.size
-                new_h = 42
-                new_w = int(w * (new_h / h))
+                new_w = 590
+                new_h = int(h * (new_w / w))
+                if new_h > 85:
+                    new_h = 85
+                    new_w = int(w * (new_h / h))
                 ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(new_w, new_h))
                 self.banner_label = ctk.CTkLabel(self.banner_frame, image=ctk_img, text="")
                 self.banner_label.pack()
             except Exception:
-                self.banner_label = ctk.CTkLabel(self.banner_frame, text="ATOM PLAYER", font=ctk.CTkFont(size=15, weight="bold"))
+                self.banner_label = ctk.CTkLabel(self.banner_frame, text="ATOM PLAYER", font=ctk.CTkFont(size=18, weight="bold"))
                 self.banner_label.pack()
         else:
-            self.banner_label = ctk.CTkLabel(self.banner_frame, text="ATOM PLAYER", font=ctk.CTkFont(size=15, weight="bold"))
+            self.banner_label = ctk.CTkLabel(self.banner_frame, text="ATOM PLAYER", font=ctk.CTkFont(size=18, weight="bold"))
             self.banner_label.pack()
 
         self.top_controls = ctk.CTkFrame(self, height=32)
@@ -176,7 +180,7 @@ class AtomPlayerApp(ctk.CTk):
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
         self.main_area.pack(fill="both", expand=True, padx=8, pady=2)
 
-        self.left_panel = ctk.CTkFrame(self.main_area, width=175)
+        self.left_panel = ctk.CTkFrame(self.main_area, width=180)
         self.left_panel.pack(side="left", fill="both", expand=False, padx=(0, 6))
         self.left_panel.pack_propagate(False)
 
@@ -209,13 +213,13 @@ class AtomPlayerApp(ctk.CTk):
         )
         self.lbl_media_type.pack(anchor="w", pady=(0, 2))
 
-        self.lbl_title = ctk.CTkLabel(self.tags_frame, text=f"{self.t('title')}: -", font=ctk.CTkFont(size=12, weight="bold"), wraplength=300, justify="left")
+        self.lbl_title = ctk.CTkLabel(self.tags_frame, text=f"{self.t('title')}: -", font=ctk.CTkFont(size=12, weight="bold"), wraplength=305, justify="left")
         self.lbl_title.pack(anchor="w", pady=0)
 
-        self.lbl_artist = ctk.CTkLabel(self.tags_frame, text=f"{self.t('artist')}: -", font=ctk.CTkFont(size=11), wraplength=300, justify="left")
+        self.lbl_artist = ctk.CTkLabel(self.tags_frame, text=f"{self.t('artist')}: -", font=ctk.CTkFont(size=11), wraplength=305, justify="left")
         self.lbl_artist.pack(anchor="w", pady=0)
 
-        self.lbl_album_dur = ctk.CTkLabel(self.tags_frame, text=f"{self.t('album')}: - | {self.t('duration')}: -", font=ctk.CTkFont(size=11), wraplength=300, justify="left")
+        self.lbl_album_dur = ctk.CTkLabel(self.tags_frame, text=f"{self.t('album')}: - | {self.t('duration')}: -", font=ctk.CTkFont(size=11), wraplength=305, justify="left")
         self.lbl_album_dur.pack(anchor="w", pady=0)
         self.tech_frame = ctk.CTkFrame(self.right_panel)
         self.tech_frame.pack(fill="both", expand=True, padx=8, pady=(2, 6))
@@ -309,7 +313,7 @@ class AtomPlayerApp(ctk.CTk):
     def on_playlist_double_click(self, event):
         sel = self.playlist_box.curselection()
         if sel:
-            self.current_index = sel
+            self.current_index = int(next(iter(sel)))
             self.play_current()
     def stop_playback(self, manual=True):
         if manual:
@@ -342,7 +346,7 @@ class AtomPlayerApp(ctk.CTk):
             self.ffplay_process = subprocess.Popen(cmd, creationflags=flags)
             self.is_paused = False
             self.current_state = "playing"
-            self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp)[:28]}")
+            self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp)[:26]}")
         except FileNotFoundError:
             messagebox.showerror("Error", "ffplay.exe not found!")
 
@@ -363,13 +367,13 @@ class AtomPlayerApp(ctk.CTk):
             try:
                 wins = gw.getWindowsWithTitle(f"AtomFFplay_{os.getpid()}")
                 if wins:
-                    ff_win = wins
+                    ff_win = next(iter(wins))
                     if ff_win.isMinimized:
                         ff_win.restore()
                     ff_win.activate()
-                    time.sleep(0.06)
+                    time.sleep(0.08)
                     pyautogui.press(key_name)
-                    time.sleep(0.04)
+                    time.sleep(0.05)
                     self.focus_force()
                     return True
             except Exception:
@@ -406,6 +410,27 @@ class AtomPlayerApp(ctk.CTk):
         self.extract_album_art(fp)
 
     def extract_album_art(self, fp):
+        # 1. Pokusaj preko Mutagen biblioteke (ne treba ffmpeg.exe)
+        try:
+            audio = mutagen.File(fp)
+            art_bytes = None
+            if audio is not None:
+                if hasattr(audio, "pictures") and audio.pictures:
+                    art_bytes = next(iter(audio.pictures)).data
+                elif hasattr(audio, "tags") and audio.tags:
+                    for key in audio.tags.keys():
+                        if str(key).startswith("APIC"):
+                            art_bytes = audio.tags.get(key).data
+                            break
+            if art_bytes:
+                pil_img = Image.open(io.BytesIO(art_bytes))
+                ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(84, 84))
+                self.after(0, lambda: self.art_label.configure(image=ctk_img, text=""))
+                return
+        except Exception:
+            pass
+
+        # 2. Rezerva preko ffmpeg.exe (ako postoji u folderu)
         cmd = [self.ffmpeg_path, "-v", "quiet", "-i", fp, "-an", "-vcodec", "png", "-frames:v", "1", "-f", "image2pipe", "-"]
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
