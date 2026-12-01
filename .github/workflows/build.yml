@@ -24,7 +24,8 @@ jobs:
 
       - name: Build EXE with PyInstaller
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name "AtomPlayer" --add-data "banner.png;." --add-data "icon.png;." --collect-all customtkinter main.py
+          pyinstaller --noconfirm --onefile --windowed --name "AtomPlayer" --icon="icon.png" --add-data "banner.png;." --add-data "icon.png;." --collect-all customtkinter --collect-all tkinterdnd2 main.py
+
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
