@@ -1,0 +1,6 @@
+customtkinter
+pillow
+mutagen
+pygetwindow
+pyautogui
+pyinstaller
