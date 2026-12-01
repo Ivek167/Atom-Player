@@ -13,19 +13,18 @@ import customtkinter as ctk
 from tkinterdnd2 import DND_FILES, TkinterDnD
 from PIL import Image
 import io
-import pygetwindow as gw
 import mutagen
 
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
 
 MEDIA_EXTENSIONS = (
-    '.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff',
+    '.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape',
     '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'
 )
 
-AUDIO_ONLY_EXTENSIONS = (
-    '.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff'
+ICON_VISUAL_EXTENSIONS = (
+    '.mp3', '.flac', '.wav', '.aac', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape'
 )
 
 TRANSLATIONS = {
@@ -106,11 +105,44 @@ def get_app_dir():
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
 
-def press_vk(vk_code):
-    if os.name == 'nt':
-        ctypes.windll.user32.keybd_event(vk_code, 0, 0, 0)
-        time.sleep(0.03)
-        ctypes.windll.user32.keybd_event(vk_code, 0, 2, 0)
+def send_key_to_window_title(title_text, vk_code, return_hwnd=None):
+    if os.name != 'nt':
+        return False
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    hwnd = user32.FindWindowW(None, title_text)
+    if not hwnd:
+        return False
+
+    fg_hwnd = user32.GetForegroundWindow()
+    fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None)
+    target_tid = user32.GetWindowThreadProcessId(hwnd, None)
+    cur_tid = kernel32.GetCurrentThreadId()
+
+    if fg_tid != cur_tid:
+        user32.AttachThreadInput(cur_tid, fg_tid, True)
+    if target_tid != cur_tid:
+        user32.AttachThreadInput(cur_tid, target_tid, True)
+
+    user32.ShowWindow(hwnd, 9)
+    user32.SetForegroundWindow(hwnd)
+    time.sleep(0.06)
+
+    scan = user32.MapVirtualKeyW(vk_code, 0)
+    ext_flag = 1 if vk_code in (0x25, 0x26, 0x27, 0x28) else 0
+    user32.keybd_event(vk_code, scan, ext_flag, 0)
+    time.sleep(0.04)
+    user32.keybd_event(vk_code, scan, ext_flag | 2, 0)
+    time.sleep(0.05)
+
+    if return_hwnd:
+        user32.SetForegroundWindow(return_hwnd)
+
+    if fg_tid != cur_tid:
+        user32.AttachThreadInput(cur_tid, fg_tid, False)
+    if target_tid != cur_tid:
+        user32.AttachThreadInput(cur_tid, target_tid, False)
+    return True
 
 class CTkDnD(ctk.CTk, TkinterDnD.DnDWrapper):
     def __init__(self, *args, **kwargs):
@@ -135,7 +167,6 @@ class AtomPlayerApp(CTkDnD):
         self.ffprobe_path = local_ffprobe if os.path.exists(local_ffprobe) else "ffprobe"
         self.ffmpeg_path = local_ffmpeg if os.path.exists(local_ffmpeg) else "ffmpeg"
 
-        # Pripremi sigurnu putanju za icon.png bez specijalnih znakova
         self.temp_icon_path = None
         src_icon = get_resource_path("icon.png")
         if os.path.exists(src_icon):
@@ -149,6 +180,7 @@ class AtomPlayerApp(CTkDnD):
         self.playlist = []
         self.current_index = -1
         self.ffplay_process = None
+        self.ffplay_win_title = f"AtomFFplay_{os.getpid()}"
         self.user_stopped = False
         self.is_paused = False
         self.last_metadata = None
@@ -410,21 +442,19 @@ class AtomPlayerApp(CTkDnD):
         art_data = self.has_embedded_art(fp)
         threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
 
-        win_title = f"AtomFFplay_{os.getpid()}"
-        is_audio = fp.lower().endswith(AUDIO_ONLY_EXTENSIONS)
+        is_icon_safe = fp.lower().endswith(ICON_VISUAL_EXTENSIONS)
 
-        # Za SVE audio datoteke bez slike (ukljucujuci DSF, DFF, OPUS) ubaci icon.png u ffplay video filtar
-        if is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path):
+        if is_icon_safe and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path):
             esc_ic = self.temp_icon_path.replace("\\", "/").replace(":", "\\:")
             cmd = [
                 self.ffplay_path,
-                "-window_title", win_title,
+                "-window_title", self.ffplay_win_title,
                 "-autoexit",
                 "-i", fp,
                 "-vf", f"movie='{esc_ic}',scale=460:460"
             ]
         else:
-            cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", fp]
+            cmd = [self.ffplay_path, "-window_title", self.ffplay_win_title, "-autoexit", fp]
 
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
@@ -454,24 +484,12 @@ class AtomPlayerApp(CTkDnD):
 
     def send_ffplay_vk(self, vk_code):
         if self.ffplay_process and self.ffplay_process.poll() is None:
-            try:
-                wins = gw.getWindowsWithTitle(f"AtomFFplay_{os.getpid()}")
-                if wins:
-                    ff_win = next(iter(wins))
-                    if ff_win.isMinimized:
-                        ff_win.restore()
-                    ff_win.activate()
-                    time.sleep(0.08)
-                    press_vk(vk_code)
-                    time.sleep(0.05)
-                    self.focus_force()
-                    return True
-            except Exception:
-                pass
+            my_hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) if os.name == 'nt' else None
+            return send_key_to_window_title(self.ffplay_win_title, vk_code, my_hwnd)
         return False
 
     def toggle_pause(self):
-        if self.send_ffplay_vk(0x50):
+        if self.send_ffplay_vk(0x20):
             self.is_paused = not self.is_paused
             self.current_state = "paused" if self.is_paused else "playing"
             self.lbl_status.configure(text=self.t(self.current_state))
@@ -518,13 +536,11 @@ class AtomPlayerApp(CTkDnD):
         hours, mins = divmod(mins, 60)
         dur_str = f"{hours:02d}:{mins:02d}:{secs:02d}" if hours > 0 else f"{mins:02d}:{secs:02d}"
 
+        # Uvijek prikazi tocnu ekstenziju kao kontejner (npr. DFF, M4A, APE, MP4)
+        _, ext = os.path.splitext(fp)
+        clean_ext = ext.lstrip(".").upper()
         raw_container = fmt.get("format_name", "N/A").upper()
-        if "," in raw_container:
-            _, ext = os.path.splitext(fp)
-            clean_ext = ext.lstrip(".").upper()
-            container = clean_ext if clean_ext else next(iter(raw_container.split(","))).strip()
-        else:
-            container = raw_container
+        container = clean_ext if clean_ext else raw_container
 
         t_br = fmt.get("bit_rate")
         t_br_str = f"{int(t_br) // 1000} kbps" if t_br else "N/A"
