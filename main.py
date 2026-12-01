@@ -23,10 +23,6 @@ MEDIA_EXTENSIONS = (
     '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'
 )
 
-ICON_VISUAL_EXTENSIONS = (
-    '.mp3', '.flac', '.wav', '.aac', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape'
-)
-
 TRANSLATIONS = {
     "HR": {
         "open_file": "Datoteka", "open_folder": "Folder", "ready": "Spremno",
@@ -429,47 +425,46 @@ class AtomPlayerApp(CTkDnD):
             self.current_state = "stopped"
             self.lbl_status.configure(text=self.t("stopped"))
 
-        def play_current(self):
-                if not self.playlist or self.current_index < 0 or self.current_index >= len(self.playlist):
-                    return
-                self.stop_playback(manual=False)
-                self.user_stopped = False
-                fp = list(self.playlist).__getitem__(self.current_index)
-                self.playlist_box.selection_clear(0, tk.END)
-                self.playlist_box.selection_set(self.current_index)
-                self.playlist_box.see(self.current_index)
-        
-                art_data = self.has_embedded_art(fp)
-                threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
-    
-            is_audio = fp.lower().endswith(('.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape'))
-            lavfi_safe = fp.lower().endswith(('.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg'))
-    
-            if is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path) and lavfi_safe:
-                esc_fp = fp.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-                esc_ic = self.temp_icon_path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-                graph = f"amovie='{esc_fp}'[a];movie='{esc_ic}',scale=460:460[v]"
-                cmd = [
-                    self.ffplay_path,
-                    "-window_title", self.ffplay_win_title,
-                    "-autoexit",
-                    "-f", "lavfi",
-                    "-i", graph,
-                    "-map", "[v]",
-                    "-map", "[a]"
-                ]
-            else:
-                cmd = [self.ffplay_path, "-window_title", self.ffplay_win_title, "-autoexit", fp]
-    
-            try:
-                flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-                self.ffplay_process = subprocess.Popen(cmd, creationflags=flags)
-                self.is_paused = False
-                self.current_state = "playing"
-                self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp).__getitem__(slice(0, 26))}")
-            except FileNotFoundError:
-                messagebox.showerror("Error", "ffplay.exe not found!")
+    def play_current(self):
+        if not self.playlist or self.current_index < 0 or self.current_index >= len(self.playlist):
+            return
+        self.stop_playback(manual=False)
+        self.user_stopped = False
+        fp = list(self.playlist).__getitem__(self.current_index)
+        self.playlist_box.selection_clear(0, tk.END)
+        self.playlist_box.selection_set(self.current_index)
+        self.playlist_box.see(self.current_index)
 
+        art_data = self.has_embedded_art(fp)
+        threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
+
+        is_audio = fp.lower().endswith(('.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape'))
+        lavfi_safe = fp.lower().endswith(('.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg'))
+
+        if is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path) and lavfi_safe:
+            esc_fp = fp.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+            esc_ic = self.temp_icon_path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+            graph = f"amovie='{esc_fp}'[a];movie='{esc_ic}',scale=460:460[v]"
+            cmd = [
+                self.ffplay_path,
+                "-window_title", self.ffplay_win_title,
+                "-autoexit",
+                "-f", "lavfi",
+                "-i", graph,
+                "-map", "[v]",
+                "-map", "[a]"
+            ]
+        else:
+            cmd = [self.ffplay_path, "-window_title", self.ffplay_win_title, "-autoexit", fp]
+
+        try:
+            flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+            self.ffplay_process = subprocess.Popen(cmd, creationflags=flags)
+            self.is_paused = False
+            self.current_state = "playing"
+            self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp).__getitem__(slice(0, 26))}")
+        except FileNotFoundError:
+            messagebox.showerror("Error", "ffplay.exe not found!")
 
     def check_playback_status(self):
         if self.ffplay_process is not None:
@@ -542,7 +537,6 @@ class AtomPlayerApp(CTkDnD):
         hours, mins = divmod(mins, 60)
         dur_str = f"{hours:02d}:{mins:02d}:{secs:02d}" if hours > 0 else f"{mins:02d}:{secs:02d}"
 
-        # Uvijek prikazi tocnu ekstenziju kao kontejner (npr. DFF, M4A, APE, MP4)
         _, ext = os.path.splitext(fp)
         clean_ext = ext.lstrip(".").upper()
         raw_container = fmt.get("format_name", "N/A").upper()
