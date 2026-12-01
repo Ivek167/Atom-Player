@@ -2,6 +2,8 @@ import os
 import sys
 import time
 import json
+import shutil
+import tempfile
 import ctypes
 import subprocess
 import threading
@@ -20,6 +22,10 @@ ctk.set_default_color_theme("blue")
 MEDIA_EXTENSIONS = (
     '.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff',
     '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'
+)
+
+AUDIO_ONLY_EXTENSIONS = (
+    '.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff'
 )
 
 TRANSLATIONS = {
@@ -128,6 +134,17 @@ class AtomPlayerApp(CTkDnD):
         self.ffplay_path = local_ffplay if os.path.exists(local_ffplay) else "ffplay"
         self.ffprobe_path = local_ffprobe if os.path.exists(local_ffprobe) else "ffprobe"
         self.ffmpeg_path = local_ffmpeg if os.path.exists(local_ffmpeg) else "ffmpeg"
+
+        # Pripremi sigurnu putanju za icon.png bez specijalnih znakova
+        self.temp_icon_path = None
+        src_icon = get_resource_path("icon.png")
+        if os.path.exists(src_icon):
+            try:
+                dst = os.path.join(tempfile.gettempdir(), "atom_player_icon.png")
+                shutil.copy2(src_icon, dst)
+                self.temp_icon_path = dst
+            except Exception:
+                self.temp_icon_path = src_icon
 
         self.playlist = []
         self.current_index = -1
@@ -385,7 +402,7 @@ class AtomPlayerApp(CTkDnD):
             return
         self.stop_playback(manual=False)
         self.user_stopped = False
-        fp = self.playlist[self.current_index]
+        fp = list(self.playlist).__getitem__(self.current_index)
         self.playlist_box.selection_clear(0, tk.END)
         self.playlist_box.selection_set(self.current_index)
         self.playlist_box.see(self.current_index)
@@ -394,14 +411,18 @@ class AtomPlayerApp(CTkDnD):
         threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
 
         win_title = f"AtomFFplay_{os.getpid()}"
-        icon_file = get_resource_path("icon.png")
-        is_audio_only = fp.lower().endswith(('.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff'))
+        is_audio = fp.lower().endswith(AUDIO_ONLY_EXTENSIONS)
 
-        if is_audio_only and not art_data and os.path.exists(icon_file):
-            esc_fp = fp.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-            esc_ic = icon_file.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-            lavfi_graph = f"amovie='{esc_fp}'[a];movie='{esc_ic}',scale=460:460[v]"
-            cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", "-f", "lavfi", "-i", lavfi_graph, "-map", "[v]", "-map", "[a]"]
+        # Za SVE audio datoteke bez slike (ukljucujuci DSF, DFF, OPUS) ubaci icon.png u ffplay video filtar
+        if is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path):
+            esc_ic = self.temp_icon_path.replace("\\", "/").replace(":", "\\:")
+            cmd = [
+                self.ffplay_path,
+                "-window_title", win_title,
+                "-autoexit",
+                "-i", fp,
+                "-vf", f"movie='{esc_ic}',scale=460:460"
+            ]
         else:
             cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", fp]
 
@@ -410,7 +431,7 @@ class AtomPlayerApp(CTkDnD):
             self.ffplay_process = subprocess.Popen(cmd, creationflags=flags)
             self.is_paused = False
             self.current_state = "playing"
-            self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp)[:26]}")
+            self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp).__getitem__(slice(0, 26))}")
         except FileNotFoundError:
             messagebox.showerror("Error", "ffplay.exe not found!")
 
