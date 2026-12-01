@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import json
+import ctypes
 import subprocess
 import threading
 import tkinter as tk
@@ -242,7 +243,7 @@ class AtomPlayerApp(ctk.CTk):
         self.btn_prev = ctk.CTkButton(btn_box, text=f"⏮ {self.t('prev')}", width=62, height=26, font=ctk.CTkFont(size=11), command=self.play_prev)
         self.btn_prev.pack(side="left", padx=2)
 
-        self.btn_rew = ctk.CTkButton(btn_box, text=f"⏪ {self.t('rew')}", width=58, height=26, font=ctk.CTkFont(size=11), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_key('left'))
+        self.btn_rew = ctk.CTkButton(btn_box, text=f"⏪ {self.t('rew')}", width=58, height=26, font=ctk.CTkFont(size=11), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_command('left'))
         self.btn_rew.pack(side="left", padx=2)
 
         self.btn_play = ctk.CTkButton(btn_box, text=f"▶ {self.t('play')}", width=64, height=26, font=ctk.CTkFont(size=11), fg_color="#28a745", hover_color="#218838", command=self.play_current)
@@ -254,13 +255,13 @@ class AtomPlayerApp(ctk.CTk):
         self.btn_stop = ctk.CTkButton(btn_box, text=f"⏹ {self.t('stop')}", width=62, height=26, font=ctk.CTkFont(size=11), fg_color="#dc3545", hover_color="#c82333", command=self.stop_playback)
         self.btn_stop.pack(side="left", padx=2)
 
-        self.btn_fwd = ctk.CTkButton(btn_box, text=f"⏩ {self.t('fwd')}", width=58, height=26, font=ctk.CTkFont(size=11), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_key('right'))
+        self.btn_fwd = ctk.CTkButton(btn_box, text=f"⏩ {self.t('fwd')}", width=58, height=26, font=ctk.CTkFont(size=11), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_command('right'))
         self.btn_fwd.pack(side="left", padx=2)
 
         self.btn_next = ctk.CTkButton(btn_box, text=f"⏭ {self.t('next')}", width=62, height=26, font=ctk.CTkFont(size=11), command=self.play_next)
         self.btn_next.pack(side="left", padx=2)
 
-        self.btn_mute = ctk.CTkButton(btn_box, text=f"🔇 {self.t('mute')}", width=62, height=26, font=ctk.CTkFont(size=11), fg_color="#555555", hover_color="#666666", command=lambda: self.send_ffplay_key('m'))
+        self.btn_mute = ctk.CTkButton(btn_box, text=f"🔇 {self.t('mute')}", width=62, height=26, font=ctk.CTkFont(size=11), fg_color="#555555", hover_color="#666666", command=lambda: self.send_ffplay_command('m'))
         self.btn_mute.pack(side="left", padx=(6, 2))
     def change_language(self, new_lang):
         self.lang = new_lang
@@ -315,6 +316,24 @@ class AtomPlayerApp(ctk.CTk):
         if sel:
             self.current_index = int(next(iter(sel)))
             self.play_current()
+
+    def has_embedded_art(self, fp):
+        try:
+            audio = mutagen.File(fp)
+            if audio is not None:
+                if hasattr(audio, "pictures") and audio.pictures:
+                    return next(iter(audio.pictures)).data
+                if hasattr(audio, "tags") and audio.tags:
+                    for key in audio.tags.keys():
+                        if str(key).startswith("APIC") or str(key) == "covr":
+                            val = audio.tags.get(key)
+                            if hasattr(val, "data"):
+                                return val.data
+                            if isinstance(val, list) and val:
+                                return bytes(next(iter(val)))
+        except Exception:
+            pass
+        return None
     def stop_playback(self, manual=True):
         if manual:
             self.user_stopped = True
@@ -339,8 +358,24 @@ class AtomPlayerApp(ctk.CTk):
         self.playlist_box.selection_clear(0, tk.END)
         self.playlist_box.selection_set(self.current_index)
         self.playlist_box.see(self.current_index)
-        threading.Thread(target=self.analyze_metadata, args=(fp,), daemon=True).start()
-        cmd = [self.ffplay_path, "-window_title", f"AtomFFplay_{os.getpid()}", "-autoexit", fp]
+
+        art_data = self.has_embedded_art(fp)
+        threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
+
+        win_title = f"AtomFFplay_{os.getpid()}"
+        icon_file = get_resource_path("icon.png")
+        is_audio_only = fp.lower().endswith(('.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff'))
+
+        # Ako je audio bez slike i postoji icon.png, prikazi icon.png u ffplay prozoru
+        if is_audio_only and not art_data and os.path.exists(icon_file):
+            safe_icon = icon_file.replace("\\", "/").replace(":", "\\:")
+            vf = f"movie='{safe_icon}',scale=480:480[bg];[bg][0:a]showwaves=s=480x80:mode=line:colors=0x1f538d[fg];[bg][fg]overlay=0:400"
+            cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", "-f", "lavfi", "-i", f"amovie='{fp.replace(chr(92), '/').replace(':', chr(92)+':')}'[a];movie='{safe_icon}',scale=480:480[v]", "-map", "[v]", "-map", "[a]"]
+            # Jednostavniji prikaz same slike icon.png u prozoru od 480x480
+            cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", "-x", "480", "-y", "480", "-i", fp, "-vf", f"movie='{safe_icon}',scale=480:480"]
+        else:
+            cmd = [self.ffplay_path, "-window_title", win_title, "-autoexit", fp]
+
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
             self.ffplay_process = subprocess.Popen(cmd, creationflags=flags)
@@ -351,37 +386,49 @@ class AtomPlayerApp(ctk.CTk):
             messagebox.showerror("Error", "ffplay.exe not found!")
 
     def check_playback_status(self):
-        if self.ffplay_process is not None and self.ffplay_process.poll() is not None:
-            self.ffplay_process = None
-            if not self.user_stopped:
-                if self.current_index < len(self.playlist) - 1:
-                    self.current_index += 1
-                    self.play_current()
+        if self.ffplay_process is not None:
+            ret = self.ffplay_process.poll()
+            if ret is not None:
+                self.ffplay_process = None
+                # Pokreni sljedecu samo ako je pjesma prirodno zavrsila (returncode == 0), a ne ako je korisnik zatvorio prozor na X
+                if not self.user_stopped and ret == 0:
+                    if self.current_index < len(self.playlist) - 1:
+                        self.current_index += 1
+                        self.play_current()
+                    else:
+                        self.current_state = "stopped"
+                        self.lbl_status.configure(text=self.t("stopped"))
                 else:
                     self.current_state = "stopped"
                     self.lbl_status.configure(text=self.t("stopped"))
         self.after(500, self.check_playback_status)
 
-    def send_ffplay_key(self, key_name):
+    def send_ffplay_command(self, cmd_type):
         if self.ffplay_process and self.ffplay_process.poll() is None:
             try:
                 wins = gw.getWindowsWithTitle(f"AtomFFplay_{os.getpid()}")
                 if wins:
                     ff_win = next(iter(wins))
-                    if ff_win.isMinimized:
-                        ff_win.restore()
-                    ff_win.activate()
-                    time.sleep(0.08)
-                    pyautogui.press(key_name)
-                    time.sleep(0.05)
-                    self.focus_force()
-                    return True
+                    hwnd = ff_win._hWnd
+                    if cmd_type in ('p', 'm') and os.name == 'nt':
+                        # Izravna WinAPI WM_CHAR poruka (ne ovisi o jeziku tipkovnice ni fokusu)
+                        ctypes.windll.user32.PostMessageW(hwnd, 0x0102, ord(cmd_type), 0)
+                        return True
+                    else:
+                        if ff_win.isMinimized:
+                            ff_win.restore()
+                        ff_win.activate()
+                        time.sleep(0.08)
+                        pyautogui.press(cmd_type)
+                        time.sleep(0.05)
+                        self.focus_force()
+                        return True
             except Exception:
                 pass
         return False
 
     def toggle_pause(self):
-        if self.send_ffplay_key('p'):
+        if self.send_ffplay_command('p'):
             self.is_paused = not self.is_paused
             self.current_state = "paused" if self.is_paused else "playing"
             self.lbl_status.configure(text=self.t(self.current_state))
@@ -396,7 +443,7 @@ class AtomPlayerApp(ctk.CTk):
             self.current_index -= 1
             self.play_current()
 
-    def analyze_metadata(self, fp):
+    def analyze_metadata(self, fp, art_data):
         cmd = [self.ffprobe_path, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", fp]
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
@@ -407,41 +454,15 @@ class AtomPlayerApp(ctk.CTk):
             self.after(0, lambda: self.update_metadata_ui(fp, data))
         except Exception:
             pass
-        self.extract_album_art(fp)
 
-    def extract_album_art(self, fp):
-        # 1. Pokusaj preko Mutagen biblioteke (ne treba ffmpeg.exe)
-        try:
-            audio = mutagen.File(fp)
-            art_bytes = None
-            if audio is not None:
-                if hasattr(audio, "pictures") and audio.pictures:
-                    art_bytes = next(iter(audio.pictures)).data
-                elif hasattr(audio, "tags") and audio.tags:
-                    for key in audio.tags.keys():
-                        if str(key).startswith("APIC"):
-                            art_bytes = audio.tags.get(key).data
-                            break
-            if art_bytes:
-                pil_img = Image.open(io.BytesIO(art_bytes))
+        if art_data:
+            try:
+                pil_img = Image.open(io.BytesIO(art_data))
                 ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(84, 84))
                 self.after(0, lambda: self.art_label.configure(image=ctk_img, text=""))
                 return
-        except Exception:
-            pass
-
-        # 2. Rezerva preko ffmpeg.exe (ako postoji u folderu)
-        cmd = [self.ffmpeg_path, "-v", "quiet", "-i", fp, "-an", "-vcodec", "png", "-frames:v", "1", "-f", "image2pipe", "-"]
-        try:
-            flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
-            if res.stdout:
-                pil_img = Image.open(io.BytesIO(res.stdout))
-                ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(84, 84))
-                self.after(0, lambda: self.art_label.configure(image=ctk_img, text=""))
-                return
-        except Exception:
-            pass
+            except Exception:
+                pass
         self.after(0, lambda: self.art_label.configure(image=None, text=self.t("no_art")))
 
     def update_metadata_ui(self, fp, data):
@@ -453,7 +474,14 @@ class AtomPlayerApp(ctk.CTk):
         mins, secs = divmod(int(float(fmt.get("duration", 0))), 60)
         hours, mins = divmod(mins, 60)
         dur_str = f"{hours:02d}:{mins:02d}:{secs:02d}" if hours > 0 else f"{mins:02d}:{secs:02d}"
-        container = fmt.get("format_name", "N/A").upper()
+
+        raw_container = fmt.get("format_name", "N/A").upper()
+        if "," in raw_container:
+            ext = os.path.splitext(fp).lstrip(".").upper()
+            container = ext if ext else raw_container.split(",").strip()
+        else:
+            container = raw_container
+
         t_br = fmt.get("bit_rate")
         t_br_str = f"{int(t_br) // 1000} kbps" if t_br else "N/A"
         v_s = next((s for s in streams if s.get("codec_type") == "video" and s.get("disposition", {}).get("attached_pic", 0) == 0), None)
