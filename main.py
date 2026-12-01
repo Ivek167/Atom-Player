@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import json
 import subprocess
 import threading
@@ -21,79 +22,72 @@ MEDIA_EXTENSIONS = (
 
 TRANSLATIONS = {
     "HR": {
-        "open_file": "Ucitaj Datoteku", "open_folder": "Ucitaj Folder", "ready": "Spremno",
-        "playlist": "Playlista", "no_art": "Nema slike", "audio_file": "AUDIO DATOTEKA",
-        "video_file": "VIDEO DATOTEKA", "title": "Naslov", "artist": "Izvodac",
-        "album": "Album", "duration": "Trajanje", "tech_info": "Tehnicki podaci",
-        "container": "Kontejner", "video": "Video", "no_video": "Nema (Samo zvuk)",
-        "audio_codec": "Audio Codec", "channels": "Kanali", "sample_rate": "Sample Rate",
-        "prev": "Prethodna", "rew": "-10s", "play": "Play", "pause": "Pause",
-        "stop": "Stop", "fwd": "+10s", "next": "Sljedeca", "mute": "Mute",
-        "playing": "Reproducira", "paused": "Pauzirano", "stopped": "Zaustavljeno",
-        "unknown_artist": "Nepoznat izvodac", "unknown_album": "Nepoznat album"
+        "open_file": "Datoteka", "open_folder": "Folder", "ready": "Spremno",
+        "no_art": "Nema slike", "audio_file": "AUDIO", "video_file": "VIDEO",
+        "title": "Naslov", "artist": "Izvodac", "album": "Album",
+        "duration": "Trajanje", "container": "Kontejner", "video": "Video",
+        "no_video": "Samo zvuk", "audio_codec": "Audio", "channels": "Kanali",
+        "sample_rate": "Hz", "prev": "Preth", "rew": "-10s", "play": "Play",
+        "pause": "Pause", "stop": "Stop", "fwd": "+10s", "next": "Sljed",
+        "mute": "Mute", "playing": "Svira", "paused": "Pauza",
+        "stopped": "Stop", "unknown_artist": "Nepoznat izvodac", "unknown_album": "Nepoznat album"
     },
     "EN": {
-        "open_file": "Open File", "open_folder": "Open Folder", "ready": "Ready",
-        "playlist": "Playlist", "no_art": "No Cover", "audio_file": "AUDIO FILE",
-        "video_file": "VIDEO FILE", "title": "Title", "artist": "Artist",
-        "album": "Album", "duration": "Duration", "tech_info": "Technical Info",
-        "container": "Container", "video": "Video", "no_video": "None (Audio only)",
-        "audio_codec": "Audio Codec", "channels": "Channels", "sample_rate": "Sample Rate",
-        "prev": "Prev", "rew": "-10s", "play": "Play", "pause": "Pause",
-        "stop": "Stop", "fwd": "+10s", "next": "Next", "mute": "Mute",
-        "playing": "Playing", "paused": "Paused", "stopped": "Stopped",
-        "unknown_artist": "Unknown Artist", "unknown_album": "Unknown Album"
+        "open_file": "File", "open_folder": "Folder", "ready": "Ready",
+        "no_art": "No Art", "audio_file": "AUDIO", "video_file": "VIDEO",
+        "title": "Title", "artist": "Artist", "album": "Album",
+        "duration": "Duration", "container": "Container", "video": "Video",
+        "no_video": "Audio only", "audio_codec": "Audio", "channels": "Ch",
+        "sample_rate": "Hz", "prev": "Prev", "rew": "-10s", "play": "Play",
+        "pause": "Pause", "stop": "Stop", "fwd": "+10s", "next": "Next",
+        "mute": "Mute", "playing": "Playing", "paused": "Paused",
+        "stopped": "Stopped", "unknown_artist": "Unknown Artist", "unknown_album": "Unknown Album"
     },
     "SL": {
-        "open_file": "Odpri datoteko", "open_folder": "Odpri mapo", "ready": "Pripravljeno",
-        "playlist": "Seznam predvajanja", "no_art": "Ni slike", "audio_file": "AVDIO DATOTEKA",
-        "video_file": "VIDEO DATOTEKA", "title": "Naslov", "artist": "Izvajalec",
-        "album": "Album", "duration": "Trajanje", "tech_info": "Tehnicni podatki",
-        "container": "Vsebnik", "video": "Video", "no_video": "Brez (Samo zvok)",
-        "audio_codec": "Avdio kodek", "channels": "Kanali", "sample_rate": "Vzorcenje",
-        "prev": "Prejsnja", "rew": "-10s", "play": "Predvajaj", "pause": "Premor",
-        "stop": "Ustavi", "fwd": "+10s", "next": "Naslednja", "mute": "Nemo",
-        "playing": "Predvajanje", "paused": "Premor", "stopped": "Ustavljeno",
-        "unknown_artist": "Neznan izvajalec", "unknown_album": "Neznan album"
+        "open_file": "Datoteka", "open_folder": "Mapa", "ready": "Pripravljeno",
+        "no_art": "Ni slike", "audio_file": "AVDIO", "video_file": "VIDEO",
+        "title": "Naslov", "artist": "Izvajalec", "album": "Album",
+        "duration": "Trajanje", "container": "Vsebnik", "video": "Video",
+        "no_video": "Samo zvok", "audio_codec": "Avdio", "channels": "Kanali",
+        "sample_rate": "Hz", "prev": "Prejs", "rew": "-10s", "play": "Play",
+        "pause": "Premor", "stop": "Stop", "fwd": "+10s", "next": "Nasl",
+        "mute": "Nemo", "playing": "Predvaja", "paused": "Premor",
+        "stopped": "Ustavljeno", "unknown_artist": "Neznan izvajalec", "unknown_album": "Neznan album"
     },
     "IT": {
-        "open_file": "Apri File", "open_folder": "Apri Cartella", "ready": "Pronto",
-        "playlist": "Scaletta", "no_art": "Nessuna immagine", "audio_file": "FILE AUDIO",
-        "video_file": "FILE VIDEO", "title": "Titolo", "artist": "Artista",
-        "album": "Album", "duration": "Durata", "tech_info": "Dati Tecnici",
-        "container": "Contenitore", "video": "Video", "no_video": "Nessuno (Solo audio)",
-        "audio_codec": "Codec Audio", "channels": "Canali", "sample_rate": "Frequenza",
-        "prev": "Prec", "rew": "-10s", "play": "Play", "pause": "Pausa",
-        "stop": "Stop", "fwd": "+10s", "next": "Succ", "mute": "Muto",
-        "playing": "In riproduzione", "paused": "In pausa", "stopped": "Fermato",
-        "unknown_artist": "Artista sconosciuto", "unknown_album": "Album sconosciuto"
+        "open_file": "File", "open_folder": "Cartella", "ready": "Pronto",
+        "no_art": "No Cover", "audio_file": "AUDIO", "video_file": "VIDEO",
+        "title": "Titolo", "artist": "Artista", "album": "Album",
+        "duration": "Durata", "container": "Contenitore", "video": "Video",
+        "no_video": "Solo audio", "audio_codec": "Audio", "channels": "Canali",
+        "sample_rate": "Hz", "prev": "Prec", "rew": "-10s", "play": "Play",
+        "pause": "Pausa", "stop": "Stop", "fwd": "+10s", "next": "Succ",
+        "mute": "Muto", "playing": "In corso", "paused": "Pausa",
+        "stopped": "Fermato", "unknown_artist": "Artista sconosciuto", "unknown_album": "Album sconosciuto"
     },
     "DE": {
-        "open_file": "Datei offnen", "open_folder": "Ordner offnen", "ready": "Bereit",
-        "playlist": "Wiedergabeliste", "no_art": "Kein Cover", "audio_file": "AUDIODATEI",
-        "video_file": "VIDEODATEI", "title": "Titel", "artist": "Kunstler",
-        "album": "Album", "duration": "Dauer", "tech_info": "Technische Daten",
-        "container": "Container", "video": "Video", "no_video": "Keine (Nur Audio)",
-        "audio_codec": "Audio-Codec", "channels": "Kanale", "sample_rate": "Abtastrate",
-        "prev": "Zuruck", "rew": "-10s", "play": "Play", "pause": "Pause",
-        "stop": "Stopp", "fwd": "+10s", "next": "Weiter", "mute": "Stumm",
-        "playing": "Wiedergabe", "paused": "Pausiert", "stopped": "Gestoppt",
-        "unknown_artist": "Unbekannter Kunstler", "unknown_album": "Unbekanntes Album"
+        "open_file": "Datei", "open_folder": "Ordner", "ready": "Bereit",
+        "no_art": "Kein Bild", "audio_file": "AUDIO", "video_file": "VIDEO",
+        "title": "Titel", "artist": "Kunstler", "album": "Album",
+        "duration": "Dauer", "container": "Container", "video": "Video",
+        "no_video": "Nur Audio", "audio_codec": "Audio", "channels": "Kanale",
+        "sample_rate": "Hz", "prev": "Zuruck", "rew": "-10s", "play": "Play",
+        "pause": "Pause", "stop": "Stopp", "fwd": "+10s", "next": "Weiter",
+        "mute": "Stumm", "playing": "Lauft", "paused": "Pause",
+        "stopped": "Gestoppt", "unknown_artist": "Unbekannter Kunstler", "unknown_album": "Unbekanntes Album"
     },
     "PL": {
-        "open_file": "Otworz plik", "open_folder": "Otworz folder", "ready": "Gotowy",
-        "playlist": "Lista odtwarzania", "no_art": "Brak okladki", "audio_file": "PLIK AUDIO",
-        "video_file": "PLIK WIDEO", "title": "Tytul", "artist": "Wykonawca",
-        "album": "Album", "duration": "Czas trwania", "tech_info": "Dane techniczne",
-        "container": "Kontener", "video": "Wideo", "no_video": "Brak (Tylko dzwiek)",
-        "audio_codec": "Kodek audio", "channels": "Kanaly", "sample_rate": "Probkowanie",
-        "prev": "Poprz", "rew": "-10s", "play": "Odtworz", "pause": "Pauza",
-        "stop": "Stop", "fwd": "+10s", "next": "Nast", "mute": "Wycisz",
-        "playing": "Odtwarzanie", "paused": "Wstrzymano", "stopped": "Zatrzymano",
-        "unknown_artist": "Nieznany wykonawca", "unknown_album": "Nieznany album"
+        "open_file": "Plik", "open_folder": "Folder", "ready": "Gotowy",
+        "no_art": "Brak", "audio_file": "AUDIO", "video_file": "WIDEO",
+        "title": "Tytul", "artist": "Wykonawca", "album": "Album",
+        "duration": "Czas", "container": "Kontener", "video": "Wideo",
+        "no_video": "Tylko dzwiek", "audio_codec": "Audio", "channels": "Kanaly",
+        "sample_rate": "Hz", "prev": "Poprz", "rew": "-10s", "play": "Play",
+        "pause": "Pauza", "stop": "Stop", "fwd": "+10s", "next": "Nast",
+        "mute": "Wycisz", "playing": "Gra", "paused": "Pauza",
+        "stopped": "Stop", "unknown_artist": "Nieznany wykonawca", "unknown_album": "Nieznany album"
     }
 }
-
 def get_resource_path(relative_path):
     if hasattr(sys, '_MEIPASS'):
         return os.path.join(sys._MEIPASS, relative_path)
@@ -103,14 +97,15 @@ def get_app_dir():
     if getattr(sys, 'frozen', False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
+
 class AtomPlayerApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
         self.lang = "HR"
-        self.title("Atom Player - FFplay GUI")
-        self.geometry("820x530")
-        self.minsize(780, 500)
+        self.title("Atom Player")
+        self.geometry("620x355")
+        self.minsize(580, 340)
 
         app_dir = get_app_dir()
         self.ffplay_path = os.path.join(app_dir, "ffplay.exe")
@@ -127,6 +122,7 @@ class AtomPlayerApp(ctk.CTk):
         self.playlist = []
         self.current_index = -1
         self.ffplay_process = None
+        self.user_stopped = False
         self.is_paused = False
         self.last_metadata = None
         self.last_file_path = None
@@ -134,152 +130,138 @@ class AtomPlayerApp(ctk.CTk):
 
         self.setup_ui()
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
+        self.after(500, self.check_playback_status)
 
     def t(self, key):
         return TRANSLATIONS[self.lang].get(key, key)
-
     def setup_ui(self):
         self.banner_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.banner_frame.pack(fill="x", padx=12, pady=(8, 4))
+        self.banner_frame.pack(fill="x", padx=8, pady=(5, 2))
 
         banner_file = get_resource_path("banner.png")
         if os.path.exists(banner_file):
             try:
                 pil_img = Image.open(banner_file)
                 w, h = pil_img.size
-                new_h = 68
+                new_h = 42
                 new_w = int(w * (new_h / h))
                 ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(new_w, new_h))
                 self.banner_label = ctk.CTkLabel(self.banner_frame, image=ctk_img, text="")
                 self.banner_label.pack()
             except Exception:
-                self.banner_label = ctk.CTkLabel(self.banner_frame, text="ATOM PLAYER", font=ctk.CTkFont(size=20, weight="bold"))
+                self.banner_label = ctk.CTkLabel(self.banner_frame, text="ATOM PLAYER", font=ctk.CTkFont(size=15, weight="bold"))
                 self.banner_label.pack()
         else:
-            self.banner_label = ctk.CTkLabel(self.banner_frame, text="ATOM PLAYER", font=ctk.CTkFont(size=20, weight="bold"))
+            self.banner_label = ctk.CTkLabel(self.banner_frame, text="ATOM PLAYER", font=ctk.CTkFont(size=15, weight="bold"))
             self.banner_label.pack()
-        self.top_controls = ctk.CTkFrame(self, height=40)
-        self.top_controls.pack(fill="x", padx=12, pady=4)
 
-        self.btn_open_file = ctk.CTkButton(self.top_controls, text=self.t("open_file"), width=120, height=28, command=self.load_file)
-        self.btn_open_file.pack(side="left", padx=(8, 5), pady=6)
+        self.top_controls = ctk.CTkFrame(self, height=32)
+        self.top_controls.pack(fill="x", padx=8, pady=2)
 
-        self.btn_open_folder = ctk.CTkButton(self.top_controls, text=self.t("open_folder"), width=120, height=28, command=self.load_folder)
-        self.btn_open_folder.pack(side="left", padx=5, pady=6)
+        self.btn_open_file = ctk.CTkButton(self.top_controls, text=f"📄 {self.t('open_file')}", width=85, height=24, font=ctk.CTkFont(size=11), command=self.load_file)
+        self.btn_open_file.pack(side="left", padx=(6, 3), pady=4)
+
+        self.btn_open_folder = ctk.CTkButton(self.top_controls, text=f"📁 {self.t('open_folder')}", width=85, height=24, font=ctk.CTkFont(size=11), command=self.load_folder)
+        self.btn_open_folder.pack(side="left", padx=3, pady=4)
 
         self.lang_menu = ctk.CTkOptionMenu(
             self.top_controls, values=["HR", "EN", "SL", "IT", "DE", "PL"],
-            width=70, height=28, command=self.change_language
+            width=60, height=24, font=ctk.CTkFont(size=11), command=self.change_language
         )
         self.lang_menu.set("HR")
-        self.lang_menu.pack(side="right", padx=(5, 8), pady=6)
+        self.lang_menu.pack(side="right", padx=(3, 6), pady=4)
 
-        self.lbl_status = ctk.CTkLabel(self.top_controls, text=self.t("ready"), text_color="#a0a0a0", font=ctk.CTkFont(size=12))
-        self.lbl_status.pack(side="right", padx=10)
-
+        self.lbl_status = ctk.CTkLabel(self.top_controls, text=self.t("ready"), text_color="#a0a0a0", font=ctk.CTkFont(size=11))
+        self.lbl_status.pack(side="right", padx=6)
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
-        self.main_area.pack(fill="both", expand=True, padx=12, pady=4)
+        self.main_area.pack(fill="both", expand=True, padx=8, pady=2)
 
-        self.left_panel = ctk.CTkFrame(self.main_area, width=250)
-        self.left_panel.pack(side="left", fill="both", expand=False, padx=(0, 8))
+        self.left_panel = ctk.CTkFrame(self.main_area, width=175)
+        self.left_panel.pack(side="left", fill="both", expand=False, padx=(0, 6))
         self.left_panel.pack_propagate(False)
 
-        self.lbl_playlist_title = ctk.CTkLabel(self.left_panel, text=self.t("playlist"), font=ctk.CTkFont(size=13, weight="bold"))
-        self.lbl_playlist_title.pack(pady=(6, 2))
-
         self.playlist_box = tk.Listbox(
-            self.left_panel, bg="#242424", fg="white", selectbackground="#1f538d",
-            borderwidth=0, highlightthickness=0, font=("Segoe UI", 9)
+            self.left_panel, bg="#222222", fg="#e0e0e0", selectbackground="#1f538d",
+            borderwidth=0, highlightthickness=0, font=("Segoe UI", 8)
         )
-        self.playlist_box.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+        self.playlist_box.pack(fill="both", expand=True, padx=4, pady=4)
         self.playlist_box.bind("<Double-Button-1>", self.on_playlist_double_click)
 
         self.right_panel = ctk.CTkFrame(self.main_area)
         self.right_panel.pack(side="right", fill="both", expand=True)
 
         self.info_top = ctk.CTkFrame(self.right_panel, fg_color="transparent")
-        self.info_top.pack(fill="x", padx=12, pady=(10, 6))
+        self.info_top.pack(fill="x", padx=8, pady=(6, 2))
 
-        self.art_frame = ctk.CTkFrame(self.info_top, width=135, height=135)
-        self.art_frame.pack(side="left", padx=(0, 12))
+        self.art_frame = ctk.CTkFrame(self.info_top, width=90, height=90)
+        self.art_frame.pack(side="left", padx=(0, 8))
         self.art_frame.pack_propagate(False)
 
-        self.art_label = ctk.CTkLabel(self.art_frame, text=self.t("no_art"), text_color="gray", font=ctk.CTkFont(size=11))
+        self.art_label = ctk.CTkLabel(self.art_frame, text=self.t("no_art"), text_color="gray", font=ctk.CTkFont(size=10))
         self.art_label.pack(expand=True)
+
         self.tags_frame = ctk.CTkFrame(self.info_top, fg_color="transparent")
         self.tags_frame.pack(side="left", fill="both", expand=True)
 
         self.lbl_media_type = ctk.CTkLabel(
-            self.tags_frame, text="TIP: -", font=ctk.CTkFont(size=11, weight="bold"),
-            fg_color="#1f538d", corner_radius=5, padx=8, pady=1
+            self.tags_frame, text="TIP: -", font=ctk.CTkFont(size=10, weight="bold"),
+            fg_color="#1f538d", corner_radius=4, padx=6, pady=0
         )
-        self.lbl_media_type.pack(anchor="w", pady=(0, 5))
+        self.lbl_media_type.pack(anchor="w", pady=(0, 2))
 
-        self.lbl_title = ctk.CTkLabel(self.tags_frame, text=f"{self.t('title')}: -", font=ctk.CTkFont(size=14, weight="bold"), wraplength=340, justify="left")
-        self.lbl_title.pack(anchor="w", pady=1)
+        self.lbl_title = ctk.CTkLabel(self.tags_frame, text=f"{self.t('title')}: -", font=ctk.CTkFont(size=12, weight="bold"), wraplength=300, justify="left")
+        self.lbl_title.pack(anchor="w", pady=0)
 
-        self.lbl_artist = ctk.CTkLabel(self.tags_frame, text=f"{self.t('artist')}: -", font=ctk.CTkFont(size=12), wraplength=340, justify="left")
-        self.lbl_artist.pack(anchor="w", pady=1)
+        self.lbl_artist = ctk.CTkLabel(self.tags_frame, text=f"{self.t('artist')}: -", font=ctk.CTkFont(size=11), wraplength=300, justify="left")
+        self.lbl_artist.pack(anchor="w", pady=0)
 
-        self.lbl_album = ctk.CTkLabel(self.tags_frame, text=f"{self.t('album')}: -", font=ctk.CTkFont(size=12), wraplength=340, justify="left")
-        self.lbl_album.pack(anchor="w", pady=1)
-
-        self.lbl_duration = ctk.CTkLabel(self.tags_frame, text=f"{self.t('duration')}: -", font=ctk.CTkFont(size=12))
-        self.lbl_duration.pack(anchor="w", pady=1)
-
+        self.lbl_album_dur = ctk.CTkLabel(self.tags_frame, text=f"{self.t('album')}: - | {self.t('duration')}: -", font=ctk.CTkFont(size=11), wraplength=300, justify="left")
+        self.lbl_album_dur.pack(anchor="w", pady=0)
         self.tech_frame = ctk.CTkFrame(self.right_panel)
-        self.tech_frame.pack(fill="both", expand=True, padx=12, pady=(4, 10))
+        self.tech_frame.pack(fill="both", expand=True, padx=8, pady=(2, 6))
 
-        self.lbl_tech_header = ctk.CTkLabel(self.tech_frame, text=self.t("tech_info"), font=ctk.CTkFont(size=13, weight="bold"))
-        self.lbl_tech_header.pack(anchor="w", padx=10, pady=(6, 4))
+        self.lbl_container = ctk.CTkLabel(self.tech_frame, text=f"{self.t('container')}: -", font=ctk.CTkFont(size=11))
+        self.lbl_container.pack(anchor="w", padx=8, pady=(4, 0))
 
-        self.lbl_container = ctk.CTkLabel(self.tech_frame, text=f"{self.t('container')}: -", font=ctk.CTkFont(size=12))
-        self.lbl_container.pack(anchor="w", padx=10, pady=1)
+        self.lbl_video_info = ctk.CTkLabel(self.tech_frame, text=f"{self.t('video')}: -", font=ctk.CTkFont(size=11))
+        self.lbl_video_info.pack(anchor="w", padx=8, pady=0)
 
-        self.lbl_video_info = ctk.CTkLabel(self.tech_frame, text=f"{self.t('video')}: -", font=ctk.CTkFont(size=12))
-        self.lbl_video_info.pack(anchor="w", padx=10, pady=1)
+        self.lbl_audio_info = ctk.CTkLabel(self.tech_frame, text=f"{self.t('audio_codec')}: -", font=ctk.CTkFont(size=11))
+        self.lbl_audio_info.pack(anchor="w", padx=8, pady=(0, 4))
 
-        self.lbl_audio_codec = ctk.CTkLabel(self.tech_frame, text=f"{self.t('audio_codec')}: -", font=ctk.CTkFont(size=12))
-        self.lbl_audio_codec.pack(anchor="w", padx=10, pady=1)
+        self.controls_frame = ctk.CTkFrame(self, height=38)
+        self.controls_frame.pack(fill="x", padx=8, pady=(2, 6))
 
-        self.lbl_audio_spec = ctk.CTkLabel(self.tech_frame, text=f"{self.t('channels')} & {self.t('sample_rate')}: -", font=ctk.CTkFont(size=12))
-        self.lbl_audio_spec.pack(anchor="w", padx=10, pady=1)
+        btn_box = ctk.CTkFrame(self.controls_frame, fg_color="transparent")
+        btn_box.pack(pady=5)
 
-        self.controls_frame = ctk.CTkFrame(self)
-        self.controls_frame.pack(fill="x", padx=12, pady=(4, 10))
+        self.btn_prev = ctk.CTkButton(btn_box, text=f"⏮ {self.t('prev')}", width=62, height=26, font=ctk.CTkFont(size=11), command=self.play_prev)
+        self.btn_prev.pack(side="left", padx=2)
 
-        btn_container = ctk.CTkFrame(self.controls_frame, fg_color="transparent")
-        btn_container.pack(pady=8)
+        self.btn_rew = ctk.CTkButton(btn_box, text=f"⏪ {self.t('rew')}", width=58, height=26, font=ctk.CTkFont(size=11), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_key('left'))
+        self.btn_rew.pack(side="left", padx=2)
 
-        self.btn_prev = ctk.CTkButton(btn_container, text=f"⏮ {self.t('prev')}", width=85, height=32, command=self.play_prev)
-        self.btn_prev.pack(side="left", padx=3)
+        self.btn_play = ctk.CTkButton(btn_box, text=f"▶ {self.t('play')}", width=64, height=26, font=ctk.CTkFont(size=11), fg_color="#28a745", hover_color="#218838", command=self.play_current)
+        self.btn_play.pack(side="left", padx=2)
 
-        self.btn_rew = ctk.CTkButton(btn_container, text=f"⏪ {self.t('rew')}", width=70, height=32, fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_key('left'))
-        self.btn_rew.pack(side="left", padx=3)
+        self.btn_pause = ctk.CTkButton(btn_box, text=f"⏸ {self.t('pause')}", width=66, height=26, font=ctk.CTkFont(size=11), command=self.toggle_pause)
+        self.btn_pause.pack(side="left", padx=2)
 
-        self.btn_play = ctk.CTkButton(btn_container, text=f"▶ {self.t('play')}", width=85, height=32, fg_color="#28a745", hover_color="#218838", command=self.play_current)
-        self.btn_play.pack(side="left", padx=3)
+        self.btn_stop = ctk.CTkButton(btn_box, text=f"⏹ {self.t('stop')}", width=62, height=26, font=ctk.CTkFont(size=11), fg_color="#dc3545", hover_color="#c82333", command=self.stop_playback)
+        self.btn_stop.pack(side="left", padx=2)
 
-        self.btn_pause = ctk.CTkButton(btn_container, text=f"⏸ {self.t('pause')}", width=85, height=32, command=self.toggle_pause)
-        self.btn_pause.pack(side="left", padx=3)
+        self.btn_fwd = ctk.CTkButton(btn_box, text=f"⏩ {self.t('fwd')}", width=58, height=26, font=ctk.CTkFont(size=11), fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_key('right'))
+        self.btn_fwd.pack(side="left", padx=2)
 
-        self.btn_stop = ctk.CTkButton(btn_container, text=f"⏹ {self.t('stop')}", width=80, height=32, fg_color="#dc3545", hover_color="#c82333", command=self.stop_playback)
-        self.btn_stop.pack(side="left", padx=3)
+        self.btn_next = ctk.CTkButton(btn_box, text=f"⏭ {self.t('next')}", width=62, height=26, font=ctk.CTkFont(size=11), command=self.play_next)
+        self.btn_next.pack(side="left", padx=2)
 
-        self.btn_fwd = ctk.CTkButton(btn_container, text=f"⏩ {self.t('fwd')}", width=70, height=32, fg_color="#3a3a3a", hover_color="#4a4a4a", command=lambda: self.send_ffplay_key('right'))
-        self.btn_fwd.pack(side="left", padx=3)
-
-        self.btn_next = ctk.CTkButton(btn_container, text=f"⏭ {self.t('next')}", width=85, height=32, command=self.play_next)
-        self.btn_next.pack(side="left", padx=3)
-
-        self.btn_mute = ctk.CTkButton(btn_container, text=f"🔇 {self.t('mute')}", width=75, height=32, fg_color="#555555", hover_color="#666666", command=lambda: self.send_ffplay_key('m'))
-        self.btn_mute.pack(side="left", padx=(8, 3))
+        self.btn_mute = ctk.CTkButton(btn_box, text=f"🔇 {self.t('mute')}", width=62, height=26, font=ctk.CTkFont(size=11), fg_color="#555555", hover_color="#666666", command=lambda: self.send_ffplay_key('m'))
+        self.btn_mute.pack(side="left", padx=(6, 2))
     def change_language(self, new_lang):
         self.lang = new_lang
-        self.btn_open_file.configure(text=self.t("open_file"))
-        self.btn_open_folder.configure(text=self.t("open_folder"))
-        self.lbl_playlist_title.configure(text=self.t("playlist"))
-        self.lbl_tech_header.configure(text=self.t("tech_info"))
+        self.btn_open_file.configure(text=f"📄 {self.t('open_file')}")
+        self.btn_open_folder.configure(text=f"📁 {self.t('open_folder')}")
         self.btn_prev.configure(text=f"⏮ {self.t('prev')}")
         self.btn_rew.configure(text=f"⏪ {self.t('rew')}")
         self.btn_play.configure(text=f"▶ {self.t('play')}")
@@ -295,84 +277,100 @@ class AtomPlayerApp(ctk.CTk):
         else:
             self.lbl_title.configure(text=f"{self.t('title')}: -")
             self.lbl_artist.configure(text=f"{self.t('artist')}: -")
-            self.lbl_album.configure(text=f"{self.t('album')}: -")
-            self.lbl_duration.configure(text=f"{self.t('duration')}: -")
+            self.lbl_album_dur.configure(text=f"{self.t('album')}: - | {self.t('duration')}: -")
             self.lbl_container.configure(text=f"{self.t('container')}: -")
             self.lbl_video_info.configure(text=f"{self.t('video')}: -")
-            self.lbl_audio_codec.configure(text=f"{self.t('audio_codec')}: -")
-            self.lbl_audio_spec.configure(text=f"{self.t('channels')} & {self.t('sample_rate')}: -")
+            self.lbl_audio_info.configure(text=f"{self.t('audio_codec')}: -")
             self.lbl_status.configure(text=self.t(self.current_state))
 
     def load_file(self):
-        file_path = filedialog.askopenfilename(title=self.t("open_file"), filetypes=[("Media", " ".join(f"*{ext}" for ext in MEDIA_EXTENSIONS)), ("All", "*.*")])
-        if file_path:
-            self.playlist = [file_path]
+        fp = filedialog.askopenfilename(title=self.t("open_file"), filetypes=[("Media", " ".join(f"*{e}" for e in MEDIA_EXTENSIONS)), ("All", "*.*")])
+        if fp:
+            self.playlist = [fp]
             self.update_playlist_ui()
             self.current_index = 0
-            self.playlist_box.selection_set(0)
             self.play_current()
 
     def load_folder(self):
-        folder_path = filedialog.askdirectory(title=self.t("open_folder"))
-        if folder_path:
-            files = [os.path.join(r, f) for r, _, fs in os.walk(folder_path) for f in sorted(fs) if f.lower().endswith(MEDIA_EXTENSIONS)]
+        dp = filedialog.askdirectory(title=self.t("open_folder"))
+        if dp:
+            files = [os.path.join(r, f) for r, _, fs in os.walk(dp) for f in sorted(fs) if f.lower().endswith(MEDIA_EXTENSIONS)]
             if files:
                 self.playlist = files
                 self.update_playlist_ui()
                 self.current_index = 0
-                self.playlist_box.selection_set(0)
                 self.play_current()
 
     def update_playlist_ui(self):
         self.playlist_box.delete(0, tk.END)
-        for idx, path in enumerate(self.playlist):
-            self.playlist_box.insert(tk.END, f"{idx + 1}. {os.path.basename(path)}")
+        for i, p in enumerate(self.playlist):
+            self.playlist_box.insert(tk.END, f"{i + 1}. {os.path.basename(p)}")
 
     def on_playlist_double_click(self, event):
         sel = self.playlist_box.curselection()
         if sel:
             self.current_index = sel
             self.play_current()
-
-    def stop_playback(self):
+    def stop_playback(self, manual=True):
+        if manual:
+            self.user_stopped = True
         if self.ffplay_process and self.ffplay_process.poll() is None:
             self.ffplay_process.terminate()
             try:
-                self.ffplay_process.wait(timeout=2)
+                self.ffplay_process.wait(timeout=1)
             except subprocess.TimeoutExpired:
                 self.ffplay_process.kill()
         self.ffplay_process = None
         self.is_paused = False
-        self.current_state = "stopped"
-        self.lbl_status.configure(text=self.t("stopped"))
+        if manual:
+            self.current_state = "stopped"
+            self.lbl_status.configure(text=self.t("stopped"))
 
     def play_current(self):
         if not self.playlist or self.current_index < 0 or self.current_index >= len(self.playlist):
             return
-        self.stop_playback()
-        file_path = self.playlist[self.current_index]
+        self.stop_playback(manual=False)
+        self.user_stopped = False
+        fp = self.playlist[self.current_index]
         self.playlist_box.selection_clear(0, tk.END)
         self.playlist_box.selection_set(self.current_index)
-        self.playlist_box.activate(self.current_index)
         self.playlist_box.see(self.current_index)
-        threading.Thread(target=self.analyze_metadata, args=(file_path,), daemon=True).start()
-        cmd = [self.ffplay_path, "-window_title", f"Atom Player - {os.path.basename(file_path)}", "-autoexit", file_path]
+        threading.Thread(target=self.analyze_metadata, args=(fp,), daemon=True).start()
+        cmd = [self.ffplay_path, "-window_title", f"AtomFFplay_{os.getpid()}", "-autoexit", fp]
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
             self.ffplay_process = subprocess.Popen(cmd, creationflags=flags)
             self.is_paused = False
             self.current_state = "playing"
-            self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(file_path)}")
+            self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp)[:28]}")
         except FileNotFoundError:
             messagebox.showerror("Error", "ffplay.exe not found!")
+
+    def check_playback_status(self):
+        if self.ffplay_process is not None and self.ffplay_process.poll() is not None:
+            self.ffplay_process = None
+            if not self.user_stopped:
+                if self.current_index < len(self.playlist) - 1:
+                    self.current_index += 1
+                    self.play_current()
+                else:
+                    self.current_state = "stopped"
+                    self.lbl_status.configure(text=self.t("stopped"))
+        self.after(500, self.check_playback_status)
 
     def send_ffplay_key(self, key_name):
         if self.ffplay_process and self.ffplay_process.poll() is None:
             try:
-                wins = gw.getWindowsWithTitle("Atom Player - ")
+                wins = gw.getWindowsWithTitle(f"AtomFFplay_{os.getpid()}")
                 if wins:
-                    wins.activate()
+                    ff_win = wins
+                    if ff_win.isMinimized:
+                        ff_win.restore()
+                    ff_win.activate()
+                    time.sleep(0.06)
                     pyautogui.press(key_name)
+                    time.sleep(0.04)
+                    self.focus_force()
                     return True
             except Exception:
                 pass
@@ -394,37 +392,37 @@ class AtomPlayerApp(ctk.CTk):
             self.current_index -= 1
             self.play_current()
 
-    def analyze_metadata(self, file_path):
-        cmd = [self.ffprobe_path, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", file_path]
+    def analyze_metadata(self, fp):
+        cmd = [self.ffprobe_path, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", fp]
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
             res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, creationflags=flags)
             data = json.loads(res.stdout)
             self.last_metadata = data
-            self.last_file_path = file_path
-            self.after(0, lambda: self.update_metadata_ui(file_path, data))
+            self.last_file_path = fp
+            self.after(0, lambda: self.update_metadata_ui(fp, data))
         except Exception:
             pass
-        self.extract_album_art(file_path)
+        self.extract_album_art(fp)
 
-    def extract_album_art(self, file_path):
-        cmd = [self.ffmpeg_path, "-v", "quiet", "-i", file_path, "-an", "-vcodec", "png", "-frames:v", "1", "-f", "image2pipe", "-"]
+    def extract_album_art(self, fp):
+        cmd = [self.ffmpeg_path, "-v", "quiet", "-i", fp, "-an", "-vcodec", "png", "-frames:v", "1", "-f", "image2pipe", "-"]
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
             res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
             if res.stdout:
                 pil_img = Image.open(io.BytesIO(res.stdout))
-                ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(128, 128))
+                ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(84, 84))
                 self.after(0, lambda: self.art_label.configure(image=ctk_img, text=""))
                 return
         except Exception:
             pass
         self.after(0, lambda: self.art_label.configure(image=None, text=self.t("no_art")))
 
-    def update_metadata_ui(self, file_path, data):
+    def update_metadata_ui(self, fp, data):
         fmt, streams = data.get("format", {}), data.get("streams", [])
         tags = {k.lower(): v for k, v in fmt.get("tags", {}).items()}
-        title = tags.get("title", os.path.basename(file_path))
+        title = tags.get("title", os.path.basename(fp))
         artist = tags.get("artist", self.t("unknown_artist"))
         album = tags.get("album", self.t("unknown_album"))
         mins, secs = divmod(int(float(fmt.get("duration", 0))), 60)
@@ -448,19 +446,16 @@ class AtomPlayerApp(ctk.CTk):
             a_br_s = f"{int(a_br) // 1000} kbps" if a_br else t_br_str
             ch, ch_l = a_s.get("channels", "?"), a_s.get("channel_layout", "")
             ch_txt = f"{ch} ({ch_l})" if ch_l else f"{ch}"
-            self.lbl_audio_codec.configure(text=f"{self.t('audio_codec')}: {a_s.get('codec_name', 'N/A').upper()} | {a_br_s}")
-            self.lbl_audio_spec.configure(text=f"{self.t('channels')}: {ch_txt} | {self.t('sample_rate')}: {a_s.get('sample_rate', '?')} Hz")
+            self.lbl_audio_info.configure(text=f"{self.t('audio_codec')}: {a_s.get('codec_name', 'N/A').upper()} | {a_br_s} | {ch_txt} {self.t('channels')} | {a_s.get('sample_rate', '?')} {self.t('sample_rate')}")
         else:
-            self.lbl_audio_codec.configure(text=f"{self.t('audio_codec')}: N/A")
-            self.lbl_audio_spec.configure(text=f"{self.t('channels')} & {self.t('sample_rate')}: -")
+            self.lbl_audio_info.configure(text=f"{self.t('audio_codec')}: N/A")
         self.lbl_title.configure(text=f"{self.t('title')}: {title}")
         self.lbl_artist.configure(text=f"{self.t('artist')}: {artist}")
-        self.lbl_album.configure(text=f"{self.t('album')}: {album}")
-        self.lbl_duration.configure(text=f"{self.t('duration')}: {dur_str}")
+        self.lbl_album_dur.configure(text=f"{self.t('album')}: {album}  |  {self.t('duration')}: {dur_str}")
         self.lbl_container.configure(text=f"{self.t('container')}: {container} ({t_br_str})")
 
     def on_closing(self):
-        self.stop_playback()
+        self.stop_playback(manual=True)
         self.destroy()
 
 if __name__ == "__main__":
