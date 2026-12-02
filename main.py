@@ -439,7 +439,7 @@ class AtomPlayerApp(CTkDnD):
         threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
 
         is_audio = fp.lower().endswith(('.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape'))
-        lavfi_safe = fp.lower().endswith(('.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg'))
+        lavfi_safe = fp.lower().endswith(('.mp3', '.flac', '.wav', '.m4a', '.aac'))
 
         if is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path) and lavfi_safe:
             esc_fp = fp.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
