@@ -208,13 +208,26 @@ class AtomPlayerApp(CTkDnD):
         self.play_start_time = 0
         self.total_duration = 0.0
         self.current_pos = 0.0
+        self.seek_offset = 0.0
 
         self.setup_ui()
+        self.setup_shortcuts()
         self.drop_target_register(DND_FILES)
         self.dnd_bind('<<Drop>>', self.on_drop)
 
         self.protocol("WM_DELETE_WINDOW", self.on_closing)
         self.after(500, self.check_playback_status)
+
+    def setup_shortcuts(self):
+        self.bind("<space>", lambda e: self.toggle_pause())
+        self.bind("<Left>", lambda e: self.send_ffplay_vk(0x25))
+        self.bind("<Right>", lambda e: self.send_ffplay_vk(0x27))
+        self.bind("<m>", lambda e: self.send_ffplay_vk(0x4D))
+        self.bind("<M>", lambda e: self.send_ffplay_vk(0x4D))
+        self.bind("<s>", lambda e: self.stop_playback())
+        self.bind("<S>", lambda e: self.stop_playback())
+        self.bind("<Prior>", lambda e: self.play_prev())
+        self.bind("<Next>", lambda e: self.play_next())
 
     def t(self, key):
         return TRANSLATIONS[self.lang].get(key, key)
@@ -337,15 +350,16 @@ class AtomPlayerApp(CTkDnD):
         self.lbl_audio_info = ctk.CTkLabel(self.tech_frame, text=f"{self.t('audio_codec')}: -", font=ctk.CTkFont(size=11))
         self.lbl_audio_info.pack(anchor="w", padx=8, pady=(0, 4))
 
-        self.time_frame = ctk.CTkFrame(self, height=26)
+        self.time_frame = ctk.CTkFrame(self, height=28)
         self.time_frame.pack(fill="x", padx=8, pady=(2, 2))
 
         self.lbl_time_cur = ctk.CTkLabel(self.time_frame, text="00:00", width=54, font=ctk.CTkFont(size=11, weight="bold"))
         self.lbl_time_cur.pack(side="left", padx=(8, 4), pady=2)
 
-        self.progress_bar = ctk.CTkProgressBar(self.time_frame, height=8)
+        self.progress_bar = ctk.CTkProgressBar(self.time_frame, height=12, cursor="hand2")
         self.progress_bar.set(0)
-        self.progress_bar.pack(side="left", fill="x", expand=True, padx=4, pady=2)
+        self.progress_bar.pack(side="left", fill="x", expand=True, padx=4, pady=4)
+        self.progress_bar.bind("<Button-1>", self.on_progress_click)
 
         self.lbl_time_tot = ctk.CTkLabel(self.time_frame, text="00:00", width=54, font=ctk.CTkFont(size=11, weight="bold"))
         self.lbl_time_tot.pack(side="right", padx=(4, 8), pady=2)
@@ -433,6 +447,17 @@ class AtomPlayerApp(CTkDnD):
             self.current_index = int(next(iter(sel)))
             self.play_current()
 
+    def on_progress_click(self, event):
+        if self.total_duration <= 0 or not self.playlist or self.current_index < 0:
+            return
+        bar_width = self.progress_bar.winfo_width()
+        if bar_width <= 0:
+            return
+        ratio = min(1.0, max(0.0, event.x / bar_width))
+        target_sec = ratio * self.total_duration
+        self.update_time_display(target_sec)
+        self.play_current(seek_sec=target_sec)
+
     def has_embedded_art(self, fp):
         try:
             audio = mutagen.File(fp)
@@ -458,6 +483,7 @@ class AtomPlayerApp(CTkDnD):
 
     def reset_time_ui(self):
         self.current_pos = 0.0
+        self.seek_offset = 0.0
         self.lbl_time_cur.configure(text="00:00")
         self.progress_bar.set(0)
         if self.total_duration <= 0:
@@ -474,8 +500,8 @@ class AtomPlayerApp(CTkDnD):
                 self.ffplay_process.kill()
         self.ffplay_process = None
         self.is_paused = False
-        self.reset_time_ui()
         if manual:
+            self.reset_time_ui()
             self.current_state = "stopped"
             self.lbl_status.configure(text=self.t("stopped"))
 
@@ -490,7 +516,8 @@ class AtomPlayerApp(CTkDnD):
                 if ch in ("\r", "\n"):
                     m = time_re.search(buf)
                     if m:
-                        pos = float(m.group(1))
+                        raw_pos = float(m.group(1))
+                        pos = (self.seek_offset + raw_pos) if self.used_lavfi else raw_pos
                         self.current_pos = pos
                         self.after(0, lambda p=pos: self.update_time_display(p))
                     buf = ""
@@ -505,14 +532,15 @@ class AtomPlayerApp(CTkDnD):
             ratio = min(1.0, max(0.0, pos / self.total_duration))
             self.progress_bar.set(ratio)
 
-    def play_current(self, force_direct=False):
+    def play_current(self, force_direct=False, seek_sec=0.0):
         if not self.playlist or self.current_index < 0 or self.current_index >= len(self.playlist):
             return
         self.stop_playback(manual=False)
         self.user_stopped = False
-        if not force_direct:
+        self.seek_offset = seek_sec
+        if not force_direct and seek_sec == 0.0:
             self.total_duration = 0.0
-            self.lbl_time_tot.configure(text="00:00")
+            self.reset_time_ui()
 
         fp = self.playlist[self.current_index]
         self.playlist_box.selection_clear(0, tk.END)
@@ -520,7 +548,7 @@ class AtomPlayerApp(CTkDnD):
         self.playlist_box.see(self.current_index)
 
         art_data = self.has_embedded_art(fp)
-        if not force_direct:
+        if not force_direct and seek_sec == 0.0:
             threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
 
         is_lavfi_ok = fp.lower().endswith(LAVFI_SAFE_EXTENSIONS)
@@ -529,7 +557,8 @@ class AtomPlayerApp(CTkDnD):
         if not force_direct and is_lavfi_ok and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path):
             esc_fp = escape_lavfi_path(fp)
             esc_ic = escape_lavfi_path(self.temp_icon_path)
-            graph = f"movie='{esc_ic}':loop=0,setpts=N/(25*TB),scale=460:460[out0];amovie='{esc_fp}'[out1]"
+            seek_opt = f":seek_point={seek_sec:.2f}" if seek_sec > 0 else ""
+            graph = f"movie='{esc_ic}':loop=0,setpts=N/(25*TB),scale=460:460[out0];amovie='{esc_fp}'{seek_opt}[out1]"
             cmd = [
                 self.ffplay_path,
                 "-stats",
@@ -540,7 +569,10 @@ class AtomPlayerApp(CTkDnD):
             ]
             self.used_lavfi = True
         else:
-            cmd = [self.ffplay_path, "-stats", "-window_title", self.ffplay_win_title, "-autoexit", fp]
+            cmd = [self.ffplay_path, "-stats", "-window_title", self.ffplay_win_title, "-autoexit"]
+            if seek_sec > 0:
+                cmd.extend(["-ss", f"{seek_sec:.2f}"])
+            cmd.append(fp)
 
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
@@ -565,7 +597,7 @@ class AtomPlayerApp(CTkDnD):
                 self.ffplay_process = None
                 elapsed = time.time() - self.play_start_time
                 if not self.user_stopped and self.used_lavfi and (ret != 0 or elapsed < 1.2):
-                    self.play_current(force_direct=True)
+                    self.play_current(force_direct=True, seek_sec=self.seek_offset)
                 elif not self.user_stopped and ret == 0:
                     if self.current_index < len(self.playlist) - 1:
                         self.current_index += 1
