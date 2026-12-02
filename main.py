@@ -18,11 +18,17 @@ import mutagen
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
 
-MEDIA_EXTENSIONS = (
-    '.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape',
-    '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.ts', '.mpg', '.mpeg'
+AUDIO_EXTENSIONS = (
+    '.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus',
+    '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape'
 )
 
+VIDEO_EXTENSIONS = (
+    '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv',
+    '.webm', '.m4v', '.ts', '.mpg', '.mpeg'
+)
+
+MEDIA_EXTENSIONS = AUDIO_EXTENSIONS + VIDEO_EXTENSIONS
 TRANSLATIONS = {
     "HR": {
         "open_file": "Datoteka", "open_folder": "Folder", "ready": "Spremno",
@@ -91,15 +97,21 @@ TRANSLATIONS = {
         "stopped": "Stop", "unknown_artist": "Nieznany wykonawca", "unknown_album": "Nieznany album"
     }
 }
-def get_resource_path(relative_path):
-    if hasattr(sys, '_MEIPASS'):
-        return os.path.join(sys._MEIPASS, relative_path)
-    return os.path.join(os.path.abspath("."), relative_path)
-
 def get_app_dir():
     if getattr(sys, 'frozen', False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
+
+def get_resource_path(relative_path):
+    if hasattr(sys, '_MEIPASS'):
+        return os.path.join(sys._MEIPASS, relative_path)
+    return os.path.join(get_app_dir(), relative_path)
+
+def escape_lavfi_path(path):
+    p = path.replace("\\", "/")
+    for ch in [":", "'", "[", "]", ",", ";", "(", ")"]:
+        p = p.replace(ch, f"\\{ch}")
+    return p
 
 def send_key_to_window_title(title_text, vk_code, return_hwnd=None):
     if os.name != 'nt':
@@ -139,7 +151,6 @@ def send_key_to_window_title(title_text, vk_code, return_hwnd=None):
     if target_tid != cur_tid:
         user32.AttachThreadInput(cur_tid, target_tid, False)
     return True
-
 class CTkDnD(ctk.CTk, TkinterDnD.DnDWrapper):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -157,11 +168,9 @@ class AtomPlayerApp(CTkDnD):
         app_dir = get_app_dir()
         local_ffplay = os.path.join(app_dir, "ffplay.exe")
         local_ffprobe = os.path.join(app_dir, "ffprobe.exe")
-        local_ffmpeg = os.path.join(app_dir, "ffmpeg.exe")
 
         self.ffplay_path = local_ffplay if os.path.exists(local_ffplay) else "ffplay"
         self.ffprobe_path = local_ffprobe if os.path.exists(local_ffprobe) else "ffprobe"
-        self.ffmpeg_path = local_ffmpeg if os.path.exists(local_ffmpeg) else "ffmpeg"
 
         self.temp_icon_path = None
         src_icon = get_resource_path("icon.png")
@@ -192,6 +201,7 @@ class AtomPlayerApp(CTkDnD):
 
     def t(self, key):
         return TRANSLATIONS[self.lang].get(key, key)
+
     def on_drop(self, event):
         try:
             raw_paths = self.tk.splitlist(event.data)
@@ -211,7 +221,6 @@ class AtomPlayerApp(CTkDnD):
                 self.play_current()
         except Exception:
             pass
-
     def setup_ui(self):
         self.banner_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.banner_frame.pack(fill="x", padx=8, pady=(6, 2))
@@ -254,6 +263,7 @@ class AtomPlayerApp(CTkDnD):
 
         self.lbl_status = ctk.CTkLabel(self.top_controls, text=self.t("ready"), text_color="#a0a0a0", font=ctk.CTkFont(size=11))
         self.lbl_status.pack(side="right", padx=6)
+
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
         self.main_area.pack(fill="both", expand=True, padx=8, pady=2)
 
@@ -267,7 +277,6 @@ class AtomPlayerApp(CTkDnD):
         )
         self.playlist_box.pack(fill="both", expand=True, padx=4, pady=4)
         self.playlist_box.bind("<Double-Button-1>", self.on_playlist_double_click)
-
         self.right_panel = ctk.CTkFrame(self.main_area)
         self.right_panel.pack(side="right", fill="both", expand=True)
 
@@ -298,6 +307,7 @@ class AtomPlayerApp(CTkDnD):
 
         self.lbl_album_dur = ctk.CTkLabel(self.tags_frame, text=f"{self.t('album')}: - | {self.t('duration')}: -", font=ctk.CTkFont(size=11), wraplength=330, justify="left")
         self.lbl_album_dur.pack(anchor="w", pady=0)
+
         self.tech_frame = ctk.CTkFrame(self.right_panel)
         self.tech_frame.pack(fill="both", expand=True, padx=8, pady=(2, 6))
 
@@ -410,6 +420,7 @@ class AtomPlayerApp(CTkDnD):
         except Exception:
             pass
         return None
+
     def stop_playback(self, manual=True):
         if manual:
             self.user_stopped = True
@@ -430,7 +441,7 @@ class AtomPlayerApp(CTkDnD):
             return
         self.stop_playback(manual=False)
         self.user_stopped = False
-        fp = list(self.playlist).__getitem__(self.current_index)
+        fp = self.playlist[self.current_index]
         self.playlist_box.selection_clear(0, tk.END)
         self.playlist_box.selection_set(self.current_index)
         self.playlist_box.see(self.current_index)
@@ -438,21 +449,18 @@ class AtomPlayerApp(CTkDnD):
         art_data = self.has_embedded_art(fp)
         threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
 
-        is_audio = fp.lower().endswith(('.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape'))
-        lavfi_safe = fp.lower().endswith(('.mp3', '.flac', '.wav', '.m4a', '.aac'))
+        is_audio = fp.lower().endswith(AUDIO_EXTENSIONS)
 
-        if is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path) and lavfi_safe:
-            esc_fp = fp.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-            esc_ic = self.temp_icon_path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
-            graph = f"amovie='{esc_fp}'[a];movie='{esc_ic}',scale=460:460[v]"
+        if is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path):
+            esc_fp = escape_lavfi_path(fp)
+            esc_ic = escape_lavfi_path(self.temp_icon_path)
+            graph = f"movie='{esc_ic}':loop=0,setpts=N/(25*TB),scale=460:460[out0];amovie='{esc_fp}'[out1]"
             cmd = [
                 self.ffplay_path,
                 "-window_title", self.ffplay_win_title,
                 "-autoexit",
                 "-f", "lavfi",
-                "-i", graph,
-                "-map", "[v]",
-                "-map", "[a]"
+                "-i", graph
             ]
         else:
             cmd = [self.ffplay_path, "-window_title", self.ffplay_win_title, "-autoexit", fp]
@@ -462,10 +470,9 @@ class AtomPlayerApp(CTkDnD):
             self.ffplay_process = subprocess.Popen(cmd, creationflags=flags)
             self.is_paused = False
             self.current_state = "playing"
-            self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp).__getitem__(slice(0, 26))}")
+            self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp)[:26]}")
         except FileNotFoundError:
             messagebox.showerror("Error", "ffplay.exe not found!")
-
     def check_playback_status(self):
         if self.ffplay_process is not None:
             ret = self.ffplay_process.poll()
