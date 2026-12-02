@@ -36,7 +36,8 @@ VIDEO_EXTENSIONS = (
 MEDIA_EXTENSIONS = AUDIO_EXTENSIONS + VIDEO_EXTENSIONS
 TRANSLATIONS = {
     "HR": {
-        "open_file": "Datoteka", "open_folder": "Folder", "ready": "Spremno",
+        "open_file": "Datoteka", "open_folder": "Folder", "save_txt": "Spremi TXT",
+        "no_file": "Nema aktivne datoteke za spremanje!", "ready": "Spremno",
         "no_art": "Nema slike", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Naslov", "artist": "Izvodac", "album": "Album",
         "duration": "Trajanje", "container": "Kontejner", "video": "Video",
@@ -47,7 +48,8 @@ TRANSLATIONS = {
         "stopped": "Stop", "unknown_artist": "Nepoznat izvodac", "unknown_album": "Nepoznat album"
     },
     "EN": {
-        "open_file": "File", "open_folder": "Folder", "ready": "Ready",
+        "open_file": "File", "open_folder": "Folder", "save_txt": "Save TXT",
+        "no_file": "No active file to save!", "ready": "Ready",
         "no_art": "No Art", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Title", "artist": "Artist", "album": "Album",
         "duration": "Duration", "container": "Container", "video": "Video",
@@ -58,7 +60,8 @@ TRANSLATIONS = {
         "stopped": "Stopped", "unknown_artist": "Unknown Artist", "unknown_album": "Unknown Album"
     },
     "SL": {
-        "open_file": "Datoteka", "open_folder": "Mapa", "ready": "Pripravljeno",
+        "open_file": "Datoteka", "open_folder": "Mapa", "save_txt": "Shrani TXT",
+        "no_file": "Ni aktivne datoteke za shranjevanje!", "ready": "Pripravljeno",
         "no_art": "Ni slike", "audio_file": "AVDIO", "video_file": "VIDEO",
         "title": "Naslov", "artist": "Izvajalec", "album": "Album",
         "duration": "Trajanje", "container": "Vsebnik", "video": "Video",
@@ -67,9 +70,11 @@ TRANSLATIONS = {
         "pause": "Premor", "stop": "Stop", "fwd": "+10s", "next": "Nasl",
         "mute": "Nemo", "playing": "Predvaja", "paused": "Premor",
         "stopped": "Ustavljeno", "unknown_artist": "Neznan izvajalec", "unknown_album": "Neznan album"
-    },
+    }
+    ,
     "IT": {
-        "open_file": "File", "open_folder": "Cartella", "ready": "Pronto",
+        "open_file": "File", "open_folder": "Cartella", "save_txt": "Salva TXT",
+        "no_file": "Nessun file attivo da salvare!", "ready": "Pronto",
         "no_art": "No Cover", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Titolo", "artist": "Artista", "album": "Album",
         "duration": "Durata", "container": "Contenitore", "video": "Video",
@@ -80,7 +85,8 @@ TRANSLATIONS = {
         "stopped": "Fermato", "unknown_artist": "Artista sconosciuto", "unknown_album": "Album sconosciuto"
     },
     "DE": {
-        "open_file": "Datei", "open_folder": "Ordner", "ready": "Bereit",
+        "open_file": "Datei", "open_folder": "Ordner", "save_txt": "TXT Speichern",
+        "no_file": "Keine aktive Datei zum Speichern!", "ready": "Bereit",
         "no_art": "Kein Bild", "audio_file": "AUDIO", "video_file": "VIDEO",
         "title": "Titel", "artist": "Kunstler", "album": "Album",
         "duration": "Dauer", "container": "Container", "video": "Video",
@@ -91,7 +97,8 @@ TRANSLATIONS = {
         "stopped": "Gestoppt", "unknown_artist": "Unbekannter Kunstler", "unknown_album": "Unbekanntes Album"
     },
     "PL": {
-        "open_file": "Plik", "open_folder": "Folder", "ready": "Gotowy",
+        "open_file": "Plik", "open_folder": "Folder", "save_txt": "Zapisz TXT",
+        "no_file": "Brak aktywnego pliku do zapisania!", "ready": "Gotowy",
         "no_art": "Brak", "audio_file": "AUDIO", "video_file": "WIDEO",
         "title": "Tytul", "artist": "Wykonawca", "album": "Album",
         "duration": "Czas", "container": "Kontener", "video": "Wideo",
@@ -175,8 +182,8 @@ class AtomPlayerApp(CTkDnD):
 
         self.lang = "HR"
         self.title("Atom Player")
-        self.geometry("670x445")
-        self.minsize(640, 425)
+        self.geometry("690x445")
+        self.minsize(650, 425)
 
         app_dir = get_app_dir()
         local_ffplay = os.path.join(app_dir, "ffplay.exe")
@@ -209,6 +216,7 @@ class AtomPlayerApp(CTkDnD):
         self.total_duration = 0.0
         self.current_pos = 0.0
         self.seek_offset = 0.0
+        self.left_panel_width = 195
 
         self.setup_ui()
         self.setup_shortcuts()
@@ -278,11 +286,17 @@ class AtomPlayerApp(CTkDnD):
         self.top_controls = ctk.CTkFrame(self, height=34)
         self.top_controls.pack(fill="x", padx=8, pady=2)
 
-        self.btn_open_file = ctk.CTkButton(self.top_controls, text=f"📄 {self.t('open_file')}", width=90, height=26, font=ctk.CTkFont(size=11), command=self.load_file)
+        self.btn_open_file = ctk.CTkButton(self.top_controls, text=f"📄 {self.t('open_file')}", width=88, height=26, font=ctk.CTkFont(size=11), command=self.load_file)
         self.btn_open_file.pack(side="left", padx=(6, 3), pady=4)
 
-        self.btn_open_folder = ctk.CTkButton(self.top_controls, text=f"📁 {self.t('open_folder')}", width=90, height=26, font=ctk.CTkFont(size=11), command=self.load_folder)
+        self.btn_open_folder = ctk.CTkButton(self.top_controls, text=f"📁 {self.t('open_folder')}", width=88, height=26, font=ctk.CTkFont(size=11), command=self.load_folder)
         self.btn_open_folder.pack(side="left", padx=3, pady=4)
+
+        self.btn_save_txt = ctk.CTkButton(
+            self.top_controls, text=f"💾 {self.t('save_txt')}", width=96, height=26,
+            font=ctk.CTkFont(size=11), fg_color="#2b5b84", hover_color="#1f4463", command=self.save_info_txt
+        )
+        self.btn_save_txt.pack(side="left", padx=3, pady=4)
 
         self.lang_menu = ctk.CTkOptionMenu(
             self.top_controls, values=["HR", "EN", "SL", "IT", "DE", "PL"],
@@ -297,8 +311,8 @@ class AtomPlayerApp(CTkDnD):
         self.main_area = ctk.CTkFrame(self, fg_color="transparent")
         self.main_area.pack(fill="both", expand=True, padx=8, pady=2)
 
-        self.left_panel = ctk.CTkFrame(self.main_area, width=185)
-        self.left_panel.pack(side="left", fill="both", expand=False, padx=(0, 6))
+        self.left_panel = ctk.CTkFrame(self.main_area, width=self.left_panel_width)
+        self.left_panel.pack(side="left", fill="both", expand=False)
         self.left_panel.pack_propagate(False)
 
         self.playlist_box = tk.Listbox(
@@ -307,6 +321,10 @@ class AtomPlayerApp(CTkDnD):
         )
         self.playlist_box.pack(fill="both", expand=True, padx=4, pady=4)
         self.playlist_box.bind("<Double-Button-1>", self.on_playlist_double_click)
+
+        self.splitter = tk.Frame(self.main_area, width=6, bg="#2b2b2b", cursor="sb_h_double_arrow")
+        self.splitter.pack(side="left", fill="y", padx=1)
+        self.splitter.bind("<B1-Motion>", self.on_splitter_drag)
         self.right_panel = ctk.CTkFrame(self.main_area)
         self.right_panel.pack(side="right", fill="both", expand=True)
 
@@ -393,10 +411,56 @@ class AtomPlayerApp(CTkDnD):
 
         self.btn_mute = ctk.CTkButton(btn_box, text=f"🔇 {self.t('mute')}", width=72, height=32, font=ctk.CTkFont(size=12), fg_color="#555555", hover_color="#666666", command=lambda: self.send_ffplay_vk(0x4D))
         self.btn_mute.pack(side="left", padx=(6, 2))
+    def on_splitter_drag(self, event):
+        new_w = self.winfo_pointerx() - self.main_area.winfo_rootx()
+        max_w = max(260, self.main_area.winfo_width() - 280)
+        new_w = max(130, min(max_w, new_w))
+        self.left_panel_width = new_w
+        self.left_panel.configure(width=new_w)
+        wrap_w = max(180, self.main_area.winfo_width() - new_w - 135)
+        self.lbl_title.configure(wraplength=wrap_w)
+        self.lbl_artist.configure(wraplength=wrap_w)
+        self.lbl_album_dur.configure(wraplength=wrap_w)
+
+    def save_info_txt(self):
+        if not self.last_file_path:
+            messagebox.showinfo("Atom Player", self.t("no_file"))
+            return
+        base_name = os.path.splitext(os.path.basename(self.last_file_path))[0]
+        save_path = filedialog.asksaveasfilename(
+            title=self.t("save_txt"),
+            defaultextension=".txt",
+            initialfile=f"{base_name}_info.txt",
+            filetypes=[("Text file", "*.txt"), ("All files", "*.*")]
+        )
+        if not save_path:
+            return
+        lines = [
+            "========================================",
+            "ATOM PLAYER - MEDIA INFO",
+            "========================================",
+            f"File: {self.last_file_path}",
+            f"Type: {self.lbl_media_type.cget('text')}",
+            self.lbl_title.cget("text"),
+            self.lbl_artist.cget("text"),
+            self.lbl_album_dur.cget("text"),
+            "----------------------------------------",
+            self.lbl_container.cget("text"),
+            self.lbl_video_info.cget("text"),
+            self.lbl_audio_info.cget("text"),
+            "========================================"
+        ]
+        try:
+            with open(save_path, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        except Exception as e:
+            messagebox.showerror("Error", str(e))
+
     def change_language(self, new_lang):
         self.lang = new_lang
         self.btn_open_file.configure(text=f"📄 {self.t('open_file')}")
         self.btn_open_folder.configure(text=f"📁 {self.t('open_folder')}")
+        self.btn_save_txt.configure(text=f"💾 {self.t('save_txt')}")
         self.btn_prev.configure(text=f"⏮ {self.t('prev')}")
         self.btn_rew.configure(text=f"⏪ {self.t('rew')}")
         self.btn_play.configure(text=f"▶ {self.t('play')}")
@@ -417,7 +481,6 @@ class AtomPlayerApp(CTkDnD):
             self.lbl_video_info.configure(text=f"{self.t('video')}: -")
             self.lbl_audio_info.configure(text=f"{self.t('audio_codec')}: -")
             self.lbl_status.configure(text=self.t(self.current_state))
-
     def load_file(self):
         fp = filedialog.askopenfilename(title=self.t("open_file"), filetypes=[("Media", " ".join(f"*{e}" for e in MEDIA_EXTENSIONS)), ("All", "*.*")])
         if fp:
@@ -531,7 +594,6 @@ class AtomPlayerApp(CTkDnD):
         if self.total_duration > 0:
             ratio = min(1.0, max(0.0, pos / self.total_duration))
             self.progress_bar.set(ratio)
-
     def play_current(self, force_direct=False, seek_sec=0.0):
         if not self.playlist or self.current_index < 0 or self.current_index >= len(self.playlist):
             return
@@ -559,14 +621,7 @@ class AtomPlayerApp(CTkDnD):
             esc_ic = escape_lavfi_path(self.temp_icon_path)
             seek_opt = f":seek_point={seek_sec:.2f}" if seek_sec > 0 else ""
             graph = f"movie='{esc_ic}':loop=0,setpts=N/(25*TB),scale=460:460[out0];amovie='{esc_fp}'{seek_opt}[out1]"
-            cmd = [
-                self.ffplay_path,
-                "-stats",
-                "-window_title", self.ffplay_win_title,
-                "-autoexit",
-                "-f", "lavfi",
-                "-i", graph
-            ]
+            cmd = [self.ffplay_path, "-stats", "-window_title", self.ffplay_win_title, "-autoexit", "-f", "lavfi", "-i", graph]
             self.used_lavfi = True
         else:
             cmd = [self.ffplay_path, "-stats", "-window_title", self.ffplay_win_title, "-autoexit"]
@@ -577,19 +632,14 @@ class AtomPlayerApp(CTkDnD):
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
             self.play_start_time = time.time()
-            self.ffplay_process = subprocess.Popen(
-                cmd,
-                stderr=subprocess.PIPE,
-                text=True,
-                errors="replace",
-                creationflags=flags
-            )
+            self.ffplay_process = subprocess.Popen(cmd, stderr=subprocess.PIPE, text=True, errors="replace", creationflags=flags)
             threading.Thread(target=self.read_ffplay_progress, args=(self.ffplay_process,), daemon=True).start()
             self.is_paused = False
             self.current_state = "playing"
             self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp)[:26]}")
         except FileNotFoundError:
             messagebox.showerror("Error", "ffplay.exe not found!")
+
     def check_playback_status(self):
         if self.ffplay_process is not None:
             ret = self.ffplay_process.poll()
