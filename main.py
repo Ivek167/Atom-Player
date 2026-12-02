@@ -1,5 +1,6 @@
 import os
 import sys
+import re
 import time
 import json
 import shutil
@@ -117,6 +118,14 @@ def escape_lavfi_path(path):
         p = p.replace(ch, f"\\{ch}")
     return p
 
+def format_time_str(seconds_val):
+    total_sec = max(0, int(float(seconds_val)))
+    mins, secs = divmod(total_sec, 60)
+    hours, mins = divmod(mins, 60)
+    if hours > 0:
+        return f"{hours:02d}:{mins:02d}:{secs:02d}"
+    return f"{mins:02d}:{secs:02d}"
+
 def send_key_to_window_title(title_text, vk_code, return_hwnd=None):
     if os.name != 'nt':
         return False
@@ -166,8 +175,8 @@ class AtomPlayerApp(CTkDnD):
 
         self.lang = "HR"
         self.title("Atom Player")
-        self.geometry("670x410")
-        self.minsize(640, 390)
+        self.geometry("670x445")
+        self.minsize(640, 425)
 
         app_dir = get_app_dir()
         local_ffplay = os.path.join(app_dir, "ffplay.exe")
@@ -197,6 +206,8 @@ class AtomPlayerApp(CTkDnD):
         self.current_state = "ready"
         self.used_lavfi = False
         self.play_start_time = 0
+        self.total_duration = 0.0
+        self.current_pos = 0.0
 
         self.setup_ui()
         self.drop_target_register(DND_FILES)
@@ -326,6 +337,19 @@ class AtomPlayerApp(CTkDnD):
         self.lbl_audio_info = ctk.CTkLabel(self.tech_frame, text=f"{self.t('audio_codec')}: -", font=ctk.CTkFont(size=11))
         self.lbl_audio_info.pack(anchor="w", padx=8, pady=(0, 4))
 
+        self.time_frame = ctk.CTkFrame(self, height=26)
+        self.time_frame.pack(fill="x", padx=8, pady=(2, 2))
+
+        self.lbl_time_cur = ctk.CTkLabel(self.time_frame, text="00:00", width=54, font=ctk.CTkFont(size=11, weight="bold"))
+        self.lbl_time_cur.pack(side="left", padx=(8, 4), pady=2)
+
+        self.progress_bar = ctk.CTkProgressBar(self.time_frame, height=8)
+        self.progress_bar.set(0)
+        self.progress_bar.pack(side="left", fill="x", expand=True, padx=4, pady=2)
+
+        self.lbl_time_tot = ctk.CTkLabel(self.time_frame, text="00:00", width=54, font=ctk.CTkFont(size=11, weight="bold"))
+        self.lbl_time_tot.pack(side="right", padx=(4, 8), pady=2)
+
         self.controls_frame = ctk.CTkFrame(self, height=46)
         self.controls_frame.pack(fill="x", padx=8, pady=(2, 8))
 
@@ -432,6 +456,13 @@ class AtomPlayerApp(CTkDnD):
             pass
         return None
 
+    def reset_time_ui(self):
+        self.current_pos = 0.0
+        self.lbl_time_cur.configure(text="00:00")
+        self.progress_bar.set(0)
+        if self.total_duration <= 0:
+            self.lbl_time_tot.configure(text="00:00")
+
     def stop_playback(self, manual=True):
         if manual:
             self.user_stopped = True
@@ -443,15 +474,46 @@ class AtomPlayerApp(CTkDnD):
                 self.ffplay_process.kill()
         self.ffplay_process = None
         self.is_paused = False
+        self.reset_time_ui()
         if manual:
             self.current_state = "stopped"
             self.lbl_status.configure(text=self.t("stopped"))
+
+    def read_ffplay_progress(self, proc):
+        buf = ""
+        time_re = re.compile(r"^\s*(\d+\.\d+)\s+(?:A-V|M-A|M-V):")
+        try:
+            while proc and proc.poll() is None:
+                ch = proc.stderr.read(1)
+                if not ch:
+                    break
+                if ch in ("\r", "\n"):
+                    m = time_re.search(buf)
+                    if m:
+                        pos = float(m.group(1))
+                        self.current_pos = pos
+                        self.after(0, lambda p=pos: self.update_time_display(p))
+                    buf = ""
+                else:
+                    buf += ch
+        except Exception:
+            pass
+
+    def update_time_display(self, pos):
+        self.lbl_time_cur.configure(text=format_time_str(pos))
+        if self.total_duration > 0:
+            ratio = min(1.0, max(0.0, pos / self.total_duration))
+            self.progress_bar.set(ratio)
 
     def play_current(self, force_direct=False):
         if not self.playlist or self.current_index < 0 or self.current_index >= len(self.playlist):
             return
         self.stop_playback(manual=False)
         self.user_stopped = False
+        if not force_direct:
+            self.total_duration = 0.0
+            self.lbl_time_tot.configure(text="00:00")
+
         fp = self.playlist[self.current_index]
         self.playlist_box.selection_clear(0, tk.END)
         self.playlist_box.selection_set(self.current_index)
@@ -470,6 +532,7 @@ class AtomPlayerApp(CTkDnD):
             graph = f"movie='{esc_ic}':loop=0,setpts=N/(25*TB),scale=460:460[out0];amovie='{esc_fp}'[out1]"
             cmd = [
                 self.ffplay_path,
+                "-stats",
                 "-window_title", self.ffplay_win_title,
                 "-autoexit",
                 "-f", "lavfi",
@@ -477,12 +540,19 @@ class AtomPlayerApp(CTkDnD):
             ]
             self.used_lavfi = True
         else:
-            cmd = [self.ffplay_path, "-window_title", self.ffplay_win_title, "-autoexit", fp]
+            cmd = [self.ffplay_path, "-stats", "-window_title", self.ffplay_win_title, "-autoexit", fp]
 
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
             self.play_start_time = time.time()
-            self.ffplay_process = subprocess.Popen(cmd, creationflags=flags)
+            self.ffplay_process = subprocess.Popen(
+                cmd,
+                stderr=subprocess.PIPE,
+                text=True,
+                errors="replace",
+                creationflags=flags
+            )
+            threading.Thread(target=self.read_ffplay_progress, args=(self.ffplay_process,), daemon=True).start()
             self.is_paused = False
             self.current_state = "playing"
             self.lbl_status.configure(text=f"{self.t('playing')}: {os.path.basename(fp)[:26]}")
@@ -501,9 +571,11 @@ class AtomPlayerApp(CTkDnD):
                         self.current_index += 1
                         self.play_current()
                     else:
+                        self.reset_time_ui()
                         self.current_state = "stopped"
                         self.lbl_status.configure(text=self.t("stopped"))
                 else:
+                    self.reset_time_ui()
                     self.current_state = "stopped"
                     self.lbl_status.configure(text=self.t("stopped"))
         self.after(500, self.check_playback_status)
@@ -558,9 +630,11 @@ class AtomPlayerApp(CTkDnD):
         title = tags.get("title", os.path.basename(fp))
         artist = tags.get("artist", self.t("unknown_artist"))
         album = tags.get("album", self.t("unknown_album"))
-        mins, secs = divmod(int(float(fmt.get("duration", 0))), 60)
-        hours, mins = divmod(mins, 60)
-        dur_str = f"{hours:02d}:{mins:02d}:{secs:02d}" if hours > 0 else f"{mins:02d}:{secs:02d}"
+
+        dur_val = float(fmt.get("duration", 0))
+        self.total_duration = dur_val
+        dur_str = format_time_str(dur_val)
+        self.lbl_time_tot.configure(text=dur_str)
 
         _, ext = os.path.splitext(fp)
         clean_ext = ext.lstrip(".").upper()
