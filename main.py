@@ -191,6 +191,7 @@ class AtomPlayerApp(CTkDnD):
         self.last_metadata = None
         self.last_file_path = None
         self.current_state = "ready"
+        self.used_lavfi = False
 
         self.setup_ui()
         self.drop_target_register(DND_FILES)
@@ -408,15 +409,20 @@ class AtomPlayerApp(CTkDnD):
             audio = mutagen.File(fp)
             if audio is not None:
                 if hasattr(audio, "pictures") and audio.pictures:
-                    return next(iter(audio.pictures)).data
+                    data = next(iter(audio.pictures)).data
+                    if data and len(data) > 100:
+                        return data
                 if hasattr(audio, "tags") and audio.tags:
                     for key in audio.tags.keys():
                         if str(key).startswith("APIC") or str(key) == "covr":
                             val = audio.tags.get(key)
+                            data = None
                             if hasattr(val, "data"):
-                                return val.data
-                            if isinstance(val, list) and val:
-                                return bytes(next(iter(val)))
+                                data = val.data
+                            elif isinstance(val, list) and val:
+                                data = bytes(next(iter(val)))
+                            if data and len(data) > 100:
+                                return data
         except Exception:
             pass
         return None
@@ -436,7 +442,7 @@ class AtomPlayerApp(CTkDnD):
             self.current_state = "stopped"
             self.lbl_status.configure(text=self.t("stopped"))
 
-    def play_current(self):
+    def play_current(self, force_direct=False):
         if not self.playlist or self.current_index < 0 or self.current_index >= len(self.playlist):
             return
         self.stop_playback(manual=False)
@@ -447,11 +453,13 @@ class AtomPlayerApp(CTkDnD):
         self.playlist_box.see(self.current_index)
 
         art_data = self.has_embedded_art(fp)
-        threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
+        if not force_direct:
+            threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
 
         is_audio = fp.lower().endswith(AUDIO_EXTENSIONS)
+        self.used_lavfi = False
 
-        if is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path):
+        if not force_direct and is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path):
             esc_fp = escape_lavfi_path(fp)
             esc_ic = escape_lavfi_path(self.temp_icon_path)
             graph = f"movie='{esc_ic}':loop=0,setpts=N/(25*TB),scale=460:460[out0];amovie='{esc_fp}'[out1]"
@@ -462,6 +470,7 @@ class AtomPlayerApp(CTkDnD):
                 "-f", "lavfi",
                 "-i", graph
             ]
+            self.used_lavfi = True
         else:
             cmd = [self.ffplay_path, "-window_title", self.ffplay_win_title, "-autoexit", fp]
 
@@ -478,7 +487,9 @@ class AtomPlayerApp(CTkDnD):
             ret = self.ffplay_process.poll()
             if ret is not None:
                 self.ffplay_process = None
-                if not self.user_stopped and ret == 0:
+                if not self.user_stopped and ret != 0 and self.used_lavfi:
+                    self.play_current(force_direct=True)
+                elif not self.user_stopped and ret == 0:
                     if self.current_index < len(self.playlist) - 1:
                         self.current_index += 1
                         self.play_current()
