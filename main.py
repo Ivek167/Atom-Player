@@ -23,6 +23,10 @@ AUDIO_EXTENSIONS = (
     '.m4a', '.wma', '.alac', '.aiff', '.dsf', '.dff', '.ape'
 )
 
+LAVFI_SAFE_EXTENSIONS = (
+    '.mp3', '.flac', '.wav', '.aac', '.ogg', '.opus', '.aiff', '.dsf'
+)
+
 VIDEO_EXTENSIONS = (
     '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv',
     '.webm', '.m4v', '.ts', '.mpg', '.mpeg'
@@ -192,6 +196,7 @@ class AtomPlayerApp(CTkDnD):
         self.last_file_path = None
         self.current_state = "ready"
         self.used_lavfi = False
+        self.play_start_time = 0
 
         self.setup_ui()
         self.drop_target_register(DND_FILES)
@@ -456,10 +461,10 @@ class AtomPlayerApp(CTkDnD):
         if not force_direct:
             threading.Thread(target=self.analyze_metadata, args=(fp, art_data), daemon=True).start()
 
-        is_audio = fp.lower().endswith(AUDIO_EXTENSIONS)
+        is_lavfi_ok = fp.lower().endswith(LAVFI_SAFE_EXTENSIONS)
         self.used_lavfi = False
 
-        if not force_direct and is_audio and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path):
+        if not force_direct and is_lavfi_ok and not art_data and self.temp_icon_path and os.path.exists(self.temp_icon_path):
             esc_fp = escape_lavfi_path(fp)
             esc_ic = escape_lavfi_path(self.temp_icon_path)
             graph = f"movie='{esc_ic}':loop=0,setpts=N/(25*TB),scale=460:460[out0];amovie='{esc_fp}'[out1]"
@@ -476,6 +481,7 @@ class AtomPlayerApp(CTkDnD):
 
         try:
             flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+            self.play_start_time = time.time()
             self.ffplay_process = subprocess.Popen(cmd, creationflags=flags)
             self.is_paused = False
             self.current_state = "playing"
@@ -487,7 +493,8 @@ class AtomPlayerApp(CTkDnD):
             ret = self.ffplay_process.poll()
             if ret is not None:
                 self.ffplay_process = None
-                if not self.user_stopped and ret != 0 and self.used_lavfi:
+                elapsed = time.time() - self.play_start_time
+                if not self.user_stopped and self.used_lavfi and (ret != 0 or elapsed < 1.2):
                     self.play_current(force_direct=True)
                 elif not self.user_stopped and ret == 0:
                     if self.current_index < len(self.playlist) - 1:
